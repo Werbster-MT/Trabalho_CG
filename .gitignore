@@ -1,0 +1,24 @@
+# Executaveis e binarios compilados
+*.exe
+*.out
+*.app
+
+# Arquivos objeto e bibliotecas temporarias
+*.o
+*.obj
+*.a
+*.lib
+*.dll
+*.so
+*.dylib
+
+# Guia de estudo local (nao enviar ao repositorio)
+GUIA_ESTUDO_PESSOA1.md
+
+# Configuracoes locais de IDEs e editores
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
