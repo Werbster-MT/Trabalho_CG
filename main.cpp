@@ -15,6 +15,8 @@
 #include "src/malha/mesh_object.h"
 #include "src/malha/box_mesh.h"
 #include "src/malha/cube_mesh.h"
+#include "src/transform/transform.h"
+#include "src/transform/operations.h"
 #include "src/camera/cam.h"
 #include "src/app/glut.h"
 
@@ -43,8 +45,8 @@ int          g_picked_col        = -1;
 
 // ----------------------------------------------------------------------------
 // Monta a cena de validacao no 1o Octante (x > 0, y > 0, z > 0)
-// Contem uma instancia de cada primitiva (Plane, Sphere, Cilindro, Cone)
-// e cada malha (BoxMesh, CubeMesh, Triangulo) ao redor de (10, 2, 10).
+// Contem primitivas, malhas e transformacoes (rotacao em eixo arbitrario,
+// cisalhamento e espelho em plano arbitrario) ao redor de (10, 2, 10).
 // ----------------------------------------------------------------------------
 void setup_first_octant_test_scene() {
     g_world.clear();
@@ -61,7 +63,6 @@ void setup_first_octant_test_scene() {
     ));
 
     // 2. BoxMesh Central em (10, 2, 10): malha de 12 triangulos + AABB
-    //    Varia de (8.5, 0.1, 8.5) ate (11.5, 3.8, 11.5) -> 100% no 1o Octante.
     g_world.add(std::make_shared<BoxMesh>(
         2,
         "BoxMesh Central (12 Triangulos + AABB)",
@@ -70,8 +71,7 @@ void setup_first_octant_test_scene() {
         Color(0.88, 0.72, 0.32)
     ));
 
-    // 3. Sphere Vermelha a direita do centro (+X):
-    //    Centro = (14.2, 1.6, 10.0), Raio = 1.5 -> todas as coordenadas > 0
+    // 3. Sphere Vermelha a direita do centro (+X)
     g_world.add(std::make_shared<Sphere>(
         3,
         "Esfera Vermelha (Sphere Analitica)",
@@ -80,21 +80,29 @@ void setup_first_octant_test_scene() {
         Color(0.85, 0.22, 0.22)
     ));
 
-    // 4. Cilindro Azul a frente do centro (+Z):
-    //    Base = (10.0, 0.1, 14.5), Eixo = +Y, Raio = 1.1, Altura = 3.0
-    g_world.add(std::make_shared<Cilindro>(
+    // 4. Cilindro Azul com CISALHAMENTO (Shear XY = 0.35) em torno da base
+    //    (TransformedObject sobre primitiva Cilindro, mantendo y >= 0.1)
+    auto cilindro_base = std::make_shared<Cilindro>(
         4,
-        "Cilindro Azul (Corpo + Tampas)",
+        "Cilindro Azul Base",
         Point3(10.0, 0.1, 14.5),
         Vec3(0.0, 1.0, 0.0),
-        1.1,
+        1.0,
         3.0,
         Color(0.20, 0.48, 0.88)
+    );
+    Mat4 shear_cilindro = Transform()
+        .shear_around(Point3(10.0, 0.1, 14.5), 0.35, 0.0, 0.0, 0.0, 0.0, 0.0)
+        .matrix();
+    g_world.add(std::make_shared<TransformedObject>(
+        4,
+        "Cilindro Azul Cisalhado (Shear XY=0.35)",
+        cilindro_base,
+        shear_cilindro
     ));
 
-    // 5. Cone Laranja a esquerda do centro:
-    //    Base = (6.2, 0.1, 10.5), Eixo = +Y, Raio = 1.2, Altura = 3.2
-    g_world.add(std::make_shared<Cone>(
+    // 5. Cone Laranja original a esquerda do centro
+    auto cone_original = std::make_shared<Cone>(
         5,
         "Cone Laranja (Superficie Conica + Base)",
         Point3(6.2, 0.1, 10.5),
@@ -102,20 +110,25 @@ void setup_first_octant_test_scene() {
         1.2,
         3.2,
         Color(0.92, 0.48, 0.18)
-    ));
+    );
+    g_world.add(cone_original);
 
-    // 6. CubeMesh Verde no topo do BoxMesh Central:
-    //    Centro = (10.0, 4.6, 10.0), Lado = 1.6 -> y em [3.8, 5.4]
-    g_world.add(std::make_shared<CubeMesh>(
+    // 6. CubeMesh Verde com ROTACAO EM EIXO ARBITRARIO (35 graus em torno de (1, 1, 0.5))
+    //    Transformacao aplicada diretamente nos vertices/normais/AABB da malha
+    auto cube_mesh = std::make_shared<CubeMesh>(
         6,
-        "CubeMesh Verde (Topo do Bloco Central)",
-        Point3(10.0, 4.6, 10.0),
-        1.6,
+        "CubeMesh Verde (Rotacionado em Eixo Arbitrario)",
+        Point3(10.0, 5.1, 10.0),
+        1.5,
         Color(0.22, 0.78, 0.38)
-    ));
+    );
+    Mat4 rot_arbitraria = Transform()
+        .rotate_axis_around(Point3(10.0, 5.1, 10.0), Vec3(1.0, 1.0, 0.5), deg_to_rad(35.0))
+        .matrix();
+    apply_transform(*cube_mesh, rot_arbitraria);
+    g_world.add(cube_mesh);
 
-    // 7. Triangulo Magenta isolado (teste direto de Moller-Trumbore):
-    //    Vertices estritamente no 1o Octante (x > 0, y > 0, z > 0) em area visivel
+    // 7. Triangulo Magenta isolado (teste direto de Moller-Trumbore)
     g_world.add(std::make_shared<Triangulo>(
         7,
         "Triangulo Magenta (Moller-Trumbore)",
@@ -123,6 +136,20 @@ void setup_first_octant_test_scene() {
         Point3(15.6, 0.1, 13.8),
         Point3(14.7, 3.0, 14.3),
         Color(0.78, 0.25, 0.72)
+    ));
+
+    // 8. Cone Turquesa ESPELHADO em relacao a um plano arbitrario inclinado
+    //    Plano: ponto (9.5, 2.5, 8.2), normal (1.0, 0.35, -0.6) -> permanece no 1o Octante
+    Mat4 espelho_cone = Mat4::reflection(
+        Point3(9.5, 2.5, 8.2),
+        Vec3(1.0, 0.35, -0.6)
+    );
+    g_world.add(std::make_shared<TransformedObject>(
+        8,
+        "Cone Turquesa Espelhado (Reflexao em Plano Arbitrario)",
+        cone_original,
+        espelho_cone,
+        Color(0.18, 0.76, 0.82)
     ));
 }
 
