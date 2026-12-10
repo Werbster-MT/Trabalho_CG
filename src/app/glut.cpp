@@ -29,10 +29,52 @@ enum MenuOption {
     MENU_ZOOM_OUT,
     MENU_FOCAL_INCREASE,
     MENU_FOCAL_DECREASE,
+    MENU_TOGGLE_AMBIENT,
+    MENU_TOGGLE_POINT,
+    MENU_TOGGLE_DIRECTIONAL,
+    MENU_TOGGLE_SPOT,
+    MENU_SOLO_SPOT,
+    MENU_TOGGLE_SHADOWS,
+    MENU_TOGGLE_TEXTURES,
+    MENU_ENABLE_ALL_LIGHTS,
+    MENU_TOGGLE_AUTO_SPIN_360,
     MENU_CLEAR_PICK,
     MENU_RESET_CAMERA,
     MENU_EXIT
 };
+
+// Estado da animacao de Giro 360 graus continuo ao redor de `At`
+static bool g_auto_spin_360    = false;
+static bool g_spin_timer_armed = false;
+
+static void turntable_timer_callback(int) {
+    if (!g_auto_spin_360) {
+        g_spin_timer_armed = false;
+        return;
+    }
+
+    // Gira 4 graus por quadro (90 quadros = volta completa suave de 360 graus)
+    g_camera.orbit_horizontal(4.0 * M_PI / 180.0);
+    g_picked_row   = -1;
+    g_picked_col   = -1;
+    g_needs_render = true;
+    glutPostRedisplay();
+
+    glutTimerFunc(30, turntable_timer_callback, 0);
+}
+
+static void toggle_auto_spin_360() {
+    g_auto_spin_360 = !g_auto_spin_360;
+    std::cout << "\n>>> [Giro 360 Automatico] "
+              << (g_auto_spin_360 ? "ATIVADO (Pressione G novamente para pausar)" : "PAUSADO")
+              << "\n";
+    if (g_auto_spin_360 && !g_spin_timer_armed) {
+        g_spin_timer_armed = true;
+        glutTimerFunc(30, turntable_timer_callback, 0);
+    } else if (!g_auto_spin_360) {
+        g_camera.print_status();
+    }
+}
 
 // ----------------------------------------------------------------------------
 // Escreve a cor RGB [0.0, 1.0] de um pixel (row, col) no buffer do glDrawPixels
@@ -50,66 +92,12 @@ void write_pixel(int row, int col, const Color& pixel_color) {
 }
 
 // ----------------------------------------------------------------------------
-// Stub de Iluminacao Basica (Phong + Shadow Ray no 1o Octante)
-// Ponto de Acoplamento para a Pessoa 3:
-//   Quando a Pessoa 3 integrar os modulos `src/colors/` (luz_pontual, luz_dir,
-//   luz_spot e materiais), basta substituir o corpo desta funcao pela chamada
-//   do modulo de iluminacao da Pessoa 3.
+// Acoplamento do Modelo de Iluminacao de Phong + Shadow Rays (Pessoa 3)
+// Integra Luz Ambiente, Luz Pontual, Luz Direcional (bonus), Luz Spot (bonus),
+// Materiais (Ka, Kd, Ks, shininess), Texturas `stb_image` e realce do Pick.
 // ----------------------------------------------------------------------------
 Color trace_ray(const Ray& r, const HittableList& world, int picked_id) {
-    HitRecord rec;
-    const double INF = std::numeric_limits<double>::infinity();
-
-    if (world.hit(r, 0.001, INF, rec)) {
-        // Fonte de luz pontual posicionada estritamente no 1o Octante (x>0, y>0, z>0)
-        Point3 light_pos(15.0, 18.0, 16.0);
-        Color  ambient_intensity(0.25, 0.25, 0.28);
-        Color  light_intensity(0.85, 0.85, 0.82);
-
-        Vec3 N = unit_vector(rec.normal);
-        Vec3 L = unit_vector(light_pos - rec.p);
-        Vec3 V = unit_vector(-r.direction());
-        Vec3 R = reflect(-L, N);
-
-        // Lancamento de Shadow Ray ate a fonte de luz (teste de sombra dura)
-        double light_dist = (light_pos - rec.p).length();
-        Ray shadow_ray(rec.p + 0.002 * N, L);
-        HitRecord shadow_rec;
-        bool in_shadow = world.hit(shadow_ray, 0.001, light_dist, shadow_rec);
-
-        // Componente Ambiente
-        Color final_color = rec.base_color * ambient_intensity;
-
-        if (!in_shadow) {
-            // Componente Difusa (Lei de Lambert: max(N . L, 0))
-            double diff = std::max(0.0, dot(N, L));
-            Color diffuse = (rec.base_color * light_intensity) * diff;
-
-            // Componente Especular de Phong: max(R . V, 0)^n
-            double shininess = (rec.mat != nullptr) ? rec.mat->shininess : 32.0;
-            Color  ks        = (rec.mat != nullptr) ? rec.mat->ks        : Color(0.35, 0.35, 0.35);
-            double spec      = std::pow(std::max(0.0, dot(R, V)), shininess);
-            Color  specular  = (ks * light_intensity) * spec;
-
-            final_color += diffuse + specular;
-        }
-
-        // Destaque visual caso este objeto tenha sido selecionado pelo Pick!
-        if (picked_id != -1 && rec.object_id == picked_id) {
-            // Aplica um realce dourado/ciano nas bordas de silhueta (efeito Fresnel)
-            // e ilumina levemente o objeto selecionado
-            double rim = 1.0 - std::fabs(dot(N, V));
-            Color highlight_tint(1.0, 0.85, 0.15);
-            final_color = final_color * 0.70 + highlight_tint * (0.30 + 0.45 * rim * rim);
-        }
-
-        return final_color;
-    }
-
-    // Cor de fundo (gradiente suave de ceu diurno)
-    Vec3 unit_dir = unit_vector(r.direction());
-    double t = 0.5 * (unit_dir.y() + 1.0);
-    return (1.0 - t) * Color(0.90, 0.94, 0.98) + t * Color(0.35, 0.58, 0.88);
+    return g_lighting.shade_ray(r, world, picked_id);
 }
 
 // ----------------------------------------------------------------------------
@@ -209,6 +197,16 @@ void mouse_click_callback(int button, int state, int mouseX, int mouseY) {
         std::cout << " -> PONTO 3D P(t)   : " << rec.p
                   << (in_first_octant ? " [OK: 1o Octante (x>0, y>0, z>0)]" : "") << "\n";
         std::cout << " -> NORMAL UNITARIA : " << rec.normal << "\n";
+        std::cout << " -> COORDENADAS UV  : (u=" << rec.u << ", v=" << rec.v << ")\n";
+        if (rec.mat != nullptr) {
+            std::cout << " -> MATERIAL PHONG  : " << rec.mat->name
+                      << " (Mat ID #" << rec.mat->material_id << ")\n";
+            std::cout << "    Ka=" << rec.mat->ka
+                      << " | Kd=" << rec.mat->kd
+                      << " | Ks=" << rec.mat->ks
+                      << " | shininess=" << rec.mat->shininess
+                      << (rec.mat->has_texture() ? " [Textura stb_image]" : "") << "\n";
+        }
         std::cout << "============================================================\n";
     } else {
         g_picked_object_id = -1;
@@ -371,24 +369,73 @@ void keyboard_callback(unsigned char key, int, int) {
 
         // --- Presets de 1, 2 e 3 Pontos de Fuga (Bonus Estrategico) ---
         case '1':
+            g_auto_spin_360 = false;
             g_camera.preset_1_ponto_fuga();
             std::cout << "\n>>> [Preset 1] 1 PONTO DE FUGA (Camera paralela a face frontal XY)\n";
             g_camera.print_status();
             break;
         case '2':
+            g_auto_spin_360 = false;
             g_camera.preset_2_pontos_fuga();
             std::cout << "\n>>> [Preset 2] 2 PONTOS DE FUGA (Camera na mesma altura Y, olhando na diagonal XZ)\n";
             g_camera.print_status();
             break;
         case '3':
+            g_auto_spin_360 = false;
             g_camera.preset_3_pontos_fuga();
             std::cout << "\n>>> [Preset 3] 3 PONTOS DE FUGA (Camera na diagonal XZ e inclinada em Y)\n";
             g_camera.print_status();
             break;
 
+        // --- Giro 360 Graus Continuo Automatico (Tecla G) ---
+        case 'g':
+        case 'G':
+            toggle_auto_spin_360();
+            return;
+
+        // --- Controle Ao Vivo das Fontes de Luz, Sombras e Texturas (Pessoa 3) ---
+        case '4':
+            g_lighting.enable_ambient = !g_lighting.enable_ambient;
+            std::cout << "\n>>> [Luz Ambiente] " << (g_lighting.enable_ambient ? "LIGADA" : "DESLIGADA") << "\n";
+            g_lighting.print_status();
+            break;
+        case '5':
+            g_lighting.enable_point = !g_lighting.enable_point;
+            std::cout << "\n>>> [Luz Pontual] " << (g_lighting.enable_point ? "LIGADA" : "DESLIGADA") << "\n";
+            g_lighting.print_status();
+            break;
+        case '6':
+            g_lighting.enable_directional = !g_lighting.enable_directional;
+            std::cout << "\n>>> [Luz Direcional - Bonus] " << (g_lighting.enable_directional ? "LIGADA" : "DESLIGADA") << "\n";
+            g_lighting.print_status();
+            break;
+        case '7':
+            g_lighting.enable_spot = !g_lighting.enable_spot;
+            std::cout << "\n>>> [Luz Spot - Bonus] " << (g_lighting.enable_spot ? "LIGADA" : "DESLIGADA") << "\n";
+            g_lighting.print_status();
+            break;
+        case '8':
+            g_lighting.enable_shadows = !g_lighting.enable_shadows;
+            std::cout << "\n>>> [Sombras / Shadow Rays] " << (g_lighting.enable_shadows ? "ATIVADAS" : "DESATIVADAS") << "\n";
+            g_lighting.print_status();
+            break;
+        case '9':
+            g_lighting.enable_textures = !g_lighting.enable_textures;
+            std::cout << "\n>>> [Texturas stb_image] " << (g_lighting.enable_textures ? "ATIVADAS" : "DESATIVADAS") << "\n";
+            g_lighting.print_status();
+            break;
+        case '0':
+        case 'l':
+        case 'L':
+            g_lighting.reset_toggles();
+            std::cout << "\n>>> Todas as fontes de luz, sombras e texturas foram REATIVADAS.\n";
+            g_lighting.print_status();
+            break;
+
         // --- Reset e Ajuda ---
         case 'r':
         case 'R':
+            g_auto_spin_360 = false;
             g_camera.reset();
             g_picked_object_id = -1;
             std::cout << "\n>>> Camera resetada para a configuracao inicial.\n";
@@ -498,6 +545,40 @@ static void glut_menu_handler(int option) {
         case MENU_FOCAL_DECREASE:
             keyboard_callback('[', 0, 0);
             break;
+        case MENU_TOGGLE_AMBIENT:
+            keyboard_callback('4', 0, 0);
+            break;
+        case MENU_TOGGLE_POINT:
+            keyboard_callback('5', 0, 0);
+            break;
+        case MENU_TOGGLE_DIRECTIONAL:
+            keyboard_callback('6', 0, 0);
+            break;
+        case MENU_TOGGLE_SPOT:
+            keyboard_callback('7', 0, 0);
+            break;
+        case MENU_SOLO_SPOT:
+            g_lighting.enable_ambient     = true;
+            g_lighting.enable_point       = false;
+            g_lighting.enable_directional = false;
+            g_lighting.enable_spot        = true;
+            std::cout << "\n>>> [Menu] Modo Solo: Holofote Spot + Ambiente (destaque conico central).\n";
+            g_lighting.print_status();
+            g_needs_render = true;
+            glutPostRedisplay();
+            break;
+        case MENU_TOGGLE_SHADOWS:
+            keyboard_callback('8', 0, 0);
+            break;
+        case MENU_TOGGLE_TEXTURES:
+            keyboard_callback('9', 0, 0);
+            break;
+        case MENU_ENABLE_ALL_LIGHTS:
+            keyboard_callback('L', 0, 0);
+            break;
+        case MENU_TOGGLE_AUTO_SPIN_360:
+            toggle_auto_spin_360();
+            break;
         case MENU_CLEAR_PICK:
             g_picked_object_id = -1;
             g_picked_row       = -1;
@@ -532,10 +613,22 @@ void create_glut_menus() {
     glutAddMenuEntry("Aumentar Distancia Focal d [Tecla ]]", MENU_FOCAL_INCREASE);
     glutAddMenuEntry("Diminuir Distancia Focal d [Tecla []", MENU_FOCAL_DECREASE);
 
+    int submenu_luzes = glutCreateMenu(glut_menu_handler);
+    glutAddMenuEntry("Ligar/Desligar Luz Ambiente [Tecla 4]", MENU_TOGGLE_AMBIENT);
+    glutAddMenuEntry("Ligar/Desligar Luz Pontual [Tecla 5]", MENU_TOGGLE_POINT);
+    glutAddMenuEntry("Ligar/Desligar Luz Direcional (Bonus) [Tecla 6]", MENU_TOGGLE_DIRECTIONAL);
+    glutAddMenuEntry("Ligar/Desligar Luz Spot (Bonus) [Tecla 7]", MENU_TOGGLE_SPOT);
+    glutAddMenuEntry("Modo Solo: Destacar Apenas Luz Spot Central", MENU_SOLO_SPOT);
+    glutAddMenuEntry("Ligar/Desligar Sombras (Shadow Rays) [Tecla 8]", MENU_TOGGLE_SHADOWS);
+    glutAddMenuEntry("Ligar/Desligar Texturas (stb_image) [Tecla 9]", MENU_TOGGLE_TEXTURES);
+    glutAddMenuEntry("Reativar Todas as Luzes e Efeitos [Tecla L / 0]", MENU_ENABLE_ALL_LIGHTS);
+
     glutCreateMenu(glut_menu_handler);
     glutAddSubMenu("Modo de Projecao", submenu_projecao);
     glutAddSubMenu("Presets de Pontos de Fuga", submenu_pontos_fuga);
+    glutAddSubMenu("Iluminacao Phong, Sombras e Texturas", submenu_luzes);
     glutAddSubMenu("Zoom e Distancia Focal", submenu_zoom);
+    glutAddMenuEntry("Iniciar/Pausar Giro 360 Automatico [Tecla G]", MENU_TOGGLE_AUTO_SPIN_360);
     glutAddMenuEntry("Limpar Selecao do Pick", MENU_CLEAR_PICK);
     glutAddMenuEntry("Resetar Camera [Tecla R]", MENU_RESET_CAMERA);
     glutAddMenuEntry("Sair [ESC / X]", MENU_EXIT);
@@ -560,12 +653,21 @@ void print_controls_help() {
     std::cout << "  - Tecla 1         : 1 Ponto de Fuga  (Camera frontal paralela a XY)\n";
     std::cout << "  - Tecla 2         : 2 Pontos de Fuga (Camera na mesma altura Y, diagonal XZ)\n";
     std::cout << "  - Tecla 3         : 3 Pontos de Fuga (Camera na diagonal XZ e elevada em Y)\n\n";
+    std::cout << " [ILUMINACAO DE PHONG, SOMBRAS E TEXTURAS (Pessoa 3)]\n";
+    std::cout << "  - Tecla 4         : Ligar / Desligar LUZ AMBIENTE\n";
+    std::cout << "  - Tecla 5         : Ligar / Desligar LUZ PONTUAL\n";
+    std::cout << "  - Tecla 6         : Ligar / Desligar LUZ DIRECIONAL (bonus)\n";
+    std::cout << "  - Tecla 7         : Ligar / Desligar LUZ SPOT (bonus)\n";
+    std::cout << "  - Tecla 8         : Ligar / Desligar SOMBRAS (Shadow Rays)\n";
+    std::cout << "  - Tecla 9         : Ligar / Desligar TEXTURAS (stb_image)\n";
+    std::cout << "  - Tecla L ou 0    : Reativar todas as luzes, sombras e texturas\n\n";
     std::cout << " [ZOOM E NAVEGACAO DA CAMERA]\n";
     std::cout << "  - Teclas + / -    : Zoom In / Zoom Out (altera janela xmin..xmax, ymin..ymax)\n";
     std::cout << "  - Teclas ] / [    : Aumentar / Diminuir distancia focal (d)\n";
     std::cout << "  - Teclas W/A/S/D  : Mover camera horizontalmente no 1o octante\n";
     std::cout << "  - Teclas Q / E    : Subir / Descer camera (eixo Y)\n";
-    std::cout << "  - Setas Teclado   : Orbitar Eye ao redor de At e inclinar altura Y\n";
+    std::cout << "  - Setas Teclado   : Orbitar 360 graus ao redor de At (<- / ->) e altura Y\n";
+    std::cout << "  - Tecla G         : Iniciar / Pausar GIRO 360 GRAUS automatico\n";
     std::cout << "  - Tecla R         : Resetar camera e limpar Pick\n";
     std::cout << "  - Tecla H         : Exibir este resumo de atalhos\n";
     std::cout << "  - Tecla ESC ou X  : Encerrar programa\n";

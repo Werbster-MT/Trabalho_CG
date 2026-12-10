@@ -2,6 +2,7 @@
 #define HITTABLE_H
 
 #include "../ray/ray.h"
+#include "../material/material.h"
 #include <memory>
 #include <vector>
 #include <string>
@@ -51,22 +52,7 @@ inline std::string object_type_to_string(ObjectType type) {
     }
 }
 
-// Stub de Material para integracao limpa com a Pessoa 3
-struct Material {
-    Color  ka        = Color(0.2, 0.2, 0.2); // Coeficiente ambiente
-    Color  kd        = Color(0.8, 0.8, 0.8); // Coeficiente difuso
-    Color  ks        = Color(0.4, 0.4, 0.4); // Coeficiente especular
-    double shininess = 32.0;                 // Expoente especular de Phong (n)
-    std::string name = "Padrao";
-    int    material_id = -1;                 // Identificador opcional do material
-
-    Material() = default;
-    Material(const Color& ambient, const Color& diffuse, const Color& specular, double shin,
-             const std::string& mat_name = "Material", int mat_id = -1)
-        : ka(ambient), kd(diffuse), ks(specular), shininess(shin), name(mat_name), material_id(mat_id) {}
-};
-
-using material = Material;
+// Material completo definido em `src/material/material.h` (Pessoa 3)
 
 // ============================================================================
 // Estrutura HitRecord: armazena todos os dados da intersecao mais proxima

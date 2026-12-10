@@ -6,6 +6,7 @@
 #include "../ray/ray.h"
 #include "../camera/cam.h"
 #include "../objects/hittable.h"
+#include "../colors/phong.h"
 
 // ============================================================================
 // Modulo: src/app/glut.h (Pessoa 1)
@@ -23,9 +24,10 @@ constexpr int MIN_WINDOW_HEIGHT = 500;
 extern int          g_nCol;              // Largura da janela (>= 500 px)
 extern int          g_nLin;              // Altura da janela  (>= 500 px)
 extern GLubyte*     g_pixel_buffer;      // Frame buffer RGB (nCol * nLin * 3 bytes)
-extern Camera       g_camera;            // Instancia principal da Camera (Pessoa 1)
-extern HittableList g_world;             // Lista de objetos do cenario no 1o octante
-extern bool         g_needs_render;      // Flag para re-renderizar apenas quando necessario
+extern Camera         g_camera;            // Instancia principal da Camera (Pessoa 1)
+extern HittableList   g_world;             // Lista de objetos do cenario no 1o octante
+extern LightingSystem g_lighting;          // Sistema de Iluminacao de Phong e Luzes (Pessoa 3)
+extern bool           g_needs_render;      // Flag para re-renderizar apenas quando necessario
 
 // Estado visual do Pick (objeto selecionado e pixel clicado)
 extern int          g_picked_object_id;
