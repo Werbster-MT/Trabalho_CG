@@ -1,6 +1,7 @@
 #include <iostream>
 #include <memory>
 #include <cstdlib>
+#include <algorithm>
 #include <GL/freeglut.h>
 
 #include "src/vectors/vec.h"
@@ -118,7 +119,9 @@ int main(int argc, char** argv) {
     std::cout << "\n[Inicializacao Concluida] Cenario montado no 1o Octante (x > 0, y > 0, z > 0).\n";
     g_camera.print_status();
 
-    // 3. Inicializa o FreeGLUT e configura a janela (resolucao 600x600 >= 500x500)
+    // 3. Inicializa o FreeGLUT e configura a janela (resolucao minima 500x500)
+    g_nCol = std::max(MIN_WINDOW_WIDTH, g_nCol);
+    g_nLin = std::max(MIN_WINDOW_HEIGHT, g_nLin);
     glutInit(&argc, argv);
     glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGB);
     glutInitWindowSize(g_nCol, g_nLin);

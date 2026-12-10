@@ -15,6 +15,10 @@
 //   teclado e Menu Pop-up interativo (botao direito).
 // ============================================================================
 
+// Resolucao minima obrigatoria da janela
+constexpr int MIN_WINDOW_WIDTH  = 500;
+constexpr int MIN_WINDOW_HEIGHT = 500;
+
 // Variaveis globais do motor (definidas em main.cpp)
 extern int          g_nCol;              // Largura da janela (>= 500 px)
 extern int          g_nLin;              // Altura da janela  (>= 500 px)
