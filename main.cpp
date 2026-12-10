@@ -7,6 +7,14 @@
 #include "src/vectors/vec.h"
 #include "src/ray/ray.h"
 #include "src/objects/hittable.h"
+#include "src/objects/sphere.h"
+#include "src/objects/plane.h"
+#include "src/objects/cilindro.h"
+#include "src/objects/cone.h"
+#include "src/malha/triangulo.h"
+#include "src/malha/mesh_object.h"
+#include "src/malha/box_mesh.h"
+#include "src/malha/cube_mesh.h"
 #include "src/camera/cam.h"
 #include "src/app/glut.h"
 
@@ -34,18 +42,14 @@ int          g_picked_row        = -1;
 int          g_picked_col        = -1;
 
 // ----------------------------------------------------------------------------
-// Monta a cena de teste no 1o Octante (x > 0, y > 0, z > 0)
-// Ponto de Acoplamento para Pessoa 2 e Pessoa 3:
-//   Futuramente, esta funcao sera expandida ou movida para `src/cenario/`
-//   com as primitivas completas da Pessoa 2 e materiais/texturas da Pessoa 3.
+// Monta a cena de validacao no 1o Octante (x > 0, y > 0, z > 0)
+// Contem uma instancia de cada primitiva (Plane, Sphere, Cilindro, Cone)
+// e cada malha (BoxMesh, CubeMesh, Triangulo) ao redor de (10, 2, 10).
 // ----------------------------------------------------------------------------
 void setup_first_octant_test_scene() {
     g_world.clear();
 
-    // 1. Plano do Chao no 1o Octante:
-    //    y = 0.1 (> 0), x em [1.0, 19.0], z em [1.0, 19.0].
-    //    O padrao quadriculado permite observar claramente as linhas paralelas
-    //    aos eixos X e Z convergindo nos presets de 1, 2 e 3 pontos de fuga!
+    // 1. Plano do Chao no 1o Octante (y = 0.1, x e z em [1, 19])
     g_world.add(std::make_shared<Plane>(
         1,
         "Plano do Chao (1o Octante: x,z em [1, 19], y=0.1)",
@@ -56,56 +60,69 @@ void setup_first_octant_test_scene() {
         true
     ));
 
-    // 2. Bloco Ortogonal Central em (10, 2, 10):
+    // 2. BoxMesh Central em (10, 2, 10): malha de 12 triangulos + AABB
     //    Varia de (8.5, 0.1, 8.5) ate (11.5, 3.8, 11.5) -> 100% no 1o Octante.
-    //    Suas arestas ortogonais em X, Y e Z demonstram visualmente 1, 2 e 3
-    //    pontos de fuga ao pressionar as teclas 1, 2 e 3.
-    g_world.add(std::make_shared<AxisAlignedBox>(
+    g_world.add(std::make_shared<BoxMesh>(
         2,
-        "Bloco Central (Referencia 1/2/3 Pontos de Fuga)",
+        "BoxMesh Central (12 Triangulos + AABB)",
         Point3(8.5, 0.1, 8.5),
         Point3(11.5, 3.8, 11.5),
         Color(0.88, 0.72, 0.32)
     ));
 
-    // 3. Esfera Vermelha a direita do centro (no eixo +X):
-    //    Centro = (14.2, 1.6, 10.0), Raio = 1.5 -> x_min = 12.7 > 0, y_min = 0.1 > 0
+    // 3. Sphere Vermelha a direita do centro (+X):
+    //    Centro = (14.2, 1.6, 10.0), Raio = 1.5 -> todas as coordenadas > 0
     g_world.add(std::make_shared<Sphere>(
         3,
-        "Esfera Vermelha (Lado +X no 1o Octante)",
+        "Esfera Vermelha (Sphere Analitica)",
         Point3(14.2, 1.6, 10.0),
         1.5,
         Color(0.85, 0.22, 0.22)
     ));
 
-    // 4. Esfera Azul a frente do centro (no eixo +Z):
-    //    Centro = (10.0, 1.4, 14.5), Raio = 1.3 -> z_min = 13.2 > 0, y_min = 0.1 > 0
-    g_world.add(std::make_shared<Sphere>(
+    // 4. Cilindro Azul a frente do centro (+Z):
+    //    Base = (10.0, 0.1, 14.5), Eixo = +Y, Raio = 1.1, Altura = 3.0
+    g_world.add(std::make_shared<Cilindro>(
         4,
-        "Esfera Azul (Lado +Z no 1o Octante)",
-        Point3(10.0, 1.4, 14.5),
-        1.3,
+        "Cilindro Azul (Corpo + Tampas)",
+        Point3(10.0, 0.1, 14.5),
+        Vec3(0.0, 1.0, 0.0),
+        1.1,
+        3.0,
         Color(0.20, 0.48, 0.88)
     ));
 
-    // 5. Esfera Verde no topo do Bloco Central (eixo +Y):
-    //    Centro = (10.0, 4.7, 10.0), Raio = 0.9 -> todas as coordenadas > 0
-    g_world.add(std::make_shared<Sphere>(
+    // 5. Cone Laranja a esquerda do centro:
+    //    Base = (6.2, 0.1, 10.5), Eixo = +Y, Raio = 1.2, Altura = 3.2
+    g_world.add(std::make_shared<Cone>(
         5,
-        "Esfera Verde (Topo do Bloco Central)",
-        Point3(10.0, 4.7, 10.0),
-        0.9,
+        "Cone Laranja (Superficie Conica + Base)",
+        Point3(6.2, 0.1, 10.5),
+        Vec3(0.0, 1.0, 0.0),
+        1.2,
+        3.2,
+        Color(0.92, 0.48, 0.18)
+    ));
+
+    // 6. CubeMesh Verde no topo do BoxMesh Central:
+    //    Centro = (10.0, 4.6, 10.0), Lado = 1.6 -> y em [3.8, 5.4]
+    g_world.add(std::make_shared<CubeMesh>(
+        6,
+        "CubeMesh Verde (Topo do Bloco Central)",
+        Point3(10.0, 4.6, 10.0),
+        1.6,
         Color(0.22, 0.78, 0.38)
     ));
 
-    // 6. Pilar Lateral no 1o Octante:
-    //    Varia de (5.2, 0.1, 5.5) ate (6.8, 3.0, 7.1) -> todas as coordenadas > 0
-    g_world.add(std::make_shared<AxisAlignedBox>(
-        6,
-        "Pilar Lateral (1o Octante)",
-        Point3(5.2, 0.1, 5.5),
-        Point3(6.8, 3.0, 7.1),
-        Color(0.62, 0.45, 0.78)
+    // 7. Triangulo Magenta isolado (teste direto de Moller-Trumbore):
+    //    Vertices estritamente no 1o Octante (x > 0, y > 0, z > 0) em area visivel
+    g_world.add(std::make_shared<Triangulo>(
+        7,
+        "Triangulo Magenta (Moller-Trumbore)",
+        Point3(13.8, 0.1, 14.8),
+        Point3(15.6, 0.1, 13.8),
+        Point3(14.7, 3.0, 14.3),
+        Color(0.78, 0.25, 0.72)
     ));
 }
 
