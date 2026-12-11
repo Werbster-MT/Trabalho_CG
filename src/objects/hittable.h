@@ -214,6 +214,14 @@ public:
         double hit_sign = 1.0;
 
         for (int a = 0; a < 3; a++) {
+            // Raio paralelo ao eixo a: evita divisao por zero (invD = inf).
+            // Se a origem esta fora da "laje" [box_min, box_max] neste eixo, nunca
+            // havera interseccao; se esta dentro, este eixo nao restringe t.
+            if (std::fabs(r.direction()[a]) < 1e-12) {
+                if (r.origin()[a] < box_min[a] || r.origin()[a] > box_max[a]) return false;
+                continue;
+            }
+
             double invD = 1.0 / r.direction()[a];
             double t0 = (box_min[a] - r.origin()[a]) * invD;
             double t1 = (box_max[a] - r.origin()[a]) * invD;

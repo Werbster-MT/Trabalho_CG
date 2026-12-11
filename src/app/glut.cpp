@@ -5,6 +5,9 @@
 #include <cmath>
 #include <cstdlib>
 #include <algorithm>
+#include <string>
+#include <sstream>
+#include <cstdio>
 
 #ifdef _OPENMP
 #include <omp.h>
@@ -39,6 +42,7 @@ enum MenuOption {
     MENU_ENABLE_ALL_LIGHTS,
     MENU_TOGGLE_AUTO_SPIN_360,
     MENU_CLEAR_PICK,
+    MENU_TOGGLE_PANEL,
     MENU_RESET_CAMERA,
     MENU_EXIT
 };
@@ -162,6 +166,12 @@ void mouse_click_callback(int button, int state, int mouseX, int mouseY) {
         return;
     }
 
+    // Clique dentro do painel (campos / Aplicar / ocultar) nao dispara Pick
+    if (panel_handle_mouse(mouseX, mouseY)) {
+        glutPostRedisplay();
+        return;
+    }
+
     // Conversao da coordenada Y da tela (origem no topo) para linha do frame buffer (origem na base)
     int col = mouseX;
     int row = (g_nLin - 1) - mouseY;
@@ -224,15 +234,269 @@ void mouse_click_callback(int button, int state, int mouseX, int mouseY) {
 // ----------------------------------------------------------------------------
 // Callback de Exibicao do GLUT
 // ----------------------------------------------------------------------------
+// ============================================================================
+// PAINEL VISUAL DE EDICAO DE Eye / At (OpenGL 2D + glutBitmapCharacter)
+// ----------------------------------------------------------------------------
+// Desenhado POR CIMA do frame buffer, com projecao ortografica 2D temporaria.
+// Toda a logica de layout usa coordenadas de JANELA com origem no TOPO esquerdo
+// (mesma convencao de mouseX/mouseY do GLUT), assim o hit-test do clique usa
+// os mesmos numeros do desenho. Ao desenhar, convertemos y -> (g_nLin - y).
+// ============================================================================
+bool g_panel_visible = true;
+
+static const int PANEL_X = 10, PANEL_Y = 10, PANEL_W = 224, PANEL_H = 222;
+static const int FIELD_COUNT = 6;
+static const int FIELD_MAX_CHARS = 12;
+static const char* FIELD_LABELS[FIELD_COUNT] = {"Eye X", "Eye Y", "Eye Z", "At X", "At Y", "At Z"};
+
+static std::string g_field_text[FIELD_COUNT]; // texto de cada campo
+static int         g_edit_field = -1;         // campo selecionado (-1 = nenhum)
+static std::string g_panel_status;            // mensagem de retorno (ok / erro)
+
+static bool in_rect(int mx, int my, int x0, int y0, int x1, int y1) {
+    return mx >= x0 && mx <= x1 && my >= y0 && my <= y1;
+}
+
+// Retangulos (coordenadas com origem no topo)
+static void field_rect(int i, int& x0, int& y0, int& x1, int& y1) {
+    x0 = PANEL_X + 64;
+    x1 = PANEL_X + PANEL_W - 8;
+    y0 = PANEL_Y + 28 + i * 24;
+    y1 = y0 + 20;
+}
+static void apply_rect(int& x0, int& y0, int& x1, int& y1) {
+    x0 = PANEL_X + 8;
+    x1 = PANEL_X + PANEL_W - 8;
+    y0 = PANEL_Y + 28 + FIELD_COUNT * 24 + 4;
+    y1 = y0 + 22;
+}
+static void toggle_rect(int& x0, int& y0, int& x1, int& y1) {
+    x0 = PANEL_X + PANEL_W - 24; x1 = PANEL_X + PANEL_W - 6;
+    y0 = PANEL_Y + 3;            y1 = PANEL_Y + 19;
+}
+static void show_button_rect(int& x0, int& y0, int& x1, int& y1) {
+    x0 = PANEL_X; x1 = PANEL_X + 76;
+    y0 = PANEL_Y; y1 = PANEL_Y + 20;
+}
+
+static std::string format_number(double v) {
+    std::ostringstream os;
+    os << v; // precisao padrao (6 digitos): 19.5, 2.2, -3 ...
+    return os.str();
+}
+
+void panel_sync_from_camera() {
+    g_field_text[0] = format_number(g_camera.eye.x());
+    g_field_text[1] = format_number(g_camera.eye.y());
+    g_field_text[2] = format_number(g_camera.eye.z());
+    g_field_text[3] = format_number(g_camera.at.x());
+    g_field_text[4] = format_number(g_camera.at.y());
+    g_field_text[5] = format_number(g_camera.at.z());
+}
+
+void panel_toggle() {
+    g_panel_visible = !g_panel_visible;
+    g_edit_field = -1;
+    glutPostRedisplay();
+}
+
+// Converte os 6 textos para double e aplica na camera via set_eye_at
+void panel_apply() {
+    double val[FIELD_COUNT];
+    for (int i = 0; i < FIELD_COUNT; i++) {
+        const char* s = g_field_text[i].c_str();
+        char* end = nullptr;
+        double d = std::strtod(s, &end);
+        // Invalido: vazio, lixo no meio (ex: "1-2", "--") ou nao finito
+        if (end == s || *end != '\0' || !std::isfinite(d)) {
+            g_panel_status = std::string("Valor invalido em ") + FIELD_LABELS[i];
+            std::cout << "[Painel] " << g_panel_status << " (\"" << g_field_text[i] << "\")\n";
+            glutPostRedisplay();
+            return;
+        }
+        val[i] = d;
+    }
+
+    Point3 eye_new(val[0], val[1], val[2]);
+    Point3 at_new(val[3], val[4], val[5]);
+
+    if (!g_camera.set_eye_at(eye_new, at_new, g_camera.up)) {
+        g_panel_status = "Rejeitado: Eye = At ou Up nulo";
+        std::cout << "[Painel] " << g_panel_status << "\n";
+        glutPostRedisplay();
+        return;
+    }
+
+    g_panel_status = "Camera atualizada";
+    std::cout << "\n>>> [Painel] Eye/At aplicados.\n";
+    g_camera.print_status();
+    g_edit_field   = -1;
+    g_picked_row   = -1;
+    g_picked_col   = -1;
+    g_needs_render = true;
+    glutPostRedisplay();
+}
+
+// Retorna true se o clique foi consumido pelo painel (nao deve virar Pick)
+bool panel_handle_mouse(int mx, int my) {
+    int x0, y0, x1, y1;
+
+    if (!g_panel_visible) {
+        show_button_rect(x0, y0, x1, y1);
+        if (in_rect(mx, my, x0, y0, x1, y1)) {
+            panel_toggle();
+            return true;
+        }
+        g_edit_field = -1;
+        return false;
+    }
+
+    // Clique fora do painel: deseleciona o campo e deixa o Pick agir
+    if (!in_rect(mx, my, PANEL_X, PANEL_Y, PANEL_X + PANEL_W, PANEL_Y + PANEL_H)) {
+        g_edit_field = -1;
+        return false;
+    }
+
+    toggle_rect(x0, y0, x1, y1);
+    if (in_rect(mx, my, x0, y0, x1, y1)) {
+        panel_toggle();
+        return true;
+    }
+
+    for (int i = 0; i < FIELD_COUNT; i++) {
+        field_rect(i, x0, y0, x1, y1);
+        if (in_rect(mx, my, x0, y0, x1, y1)) {
+            g_edit_field = i;
+            return true;
+        }
+    }
+
+    apply_rect(x0, y0, x1, y1);
+    if (in_rect(mx, my, x0, y0, x1, y1)) {
+        panel_apply();
+        return true;
+    }
+
+    g_edit_field = -1; // clique em area vazia do painel
+    return true;       // ainda assim nao dispara Pick "atras" do painel
+}
+
+// Digitacao no campo selecionado. Retorna true se a tecla foi consumida.
+// Enquanto um campo esta selecionado, NENHUM atalho global (1,2,3,P,O,+,-...)
+// e executado: as teclas pertencem ao campo de texto.
+bool panel_handle_key(unsigned char key) {
+    if (!g_panel_visible || g_edit_field < 0) return false;
+
+    std::string& t = g_field_text[g_edit_field];
+
+    if ((key >= '0' && key <= '9') || key == '-' || key == '.') {
+        if (static_cast<int>(t.size()) < FIELD_MAX_CHARS) t += static_cast<char>(key);
+    } else if (key == 8 || key == 127) {   // Backspace / Delete
+        if (!t.empty()) t.pop_back();
+    } else if (key == 9) {                 // Tab: proximo campo
+        g_edit_field = (g_edit_field + 1) % FIELD_COUNT;
+    } else if (key == 13) {                // Enter: aplica
+        panel_apply();
+    } else if (key == 27) {                // ESC: sai da edicao (nao encerra o programa)
+        g_edit_field = -1;
+    }
+    glutPostRedisplay();
+    return true;
+}
+
+// ---- Primitivas de desenho 2D (coordenadas com origem no topo) ----
+static void ui_rect(int x0, int y0, int x1, int y1, float r, float g, float b, float a, bool filled) {
+    glColor4f(r, g, b, a);
+    glBegin(filled ? GL_QUADS : GL_LINE_LOOP);
+    glVertex2i(x0, g_nLin - y0);
+    glVertex2i(x1, g_nLin - y0);
+    glVertex2i(x1, g_nLin - y1);
+    glVertex2i(x0, g_nLin - y1);
+    glEnd();
+}
+
+static void ui_text(int x, int y_baseline, const std::string& s, float r, float g, float b) {
+    glColor3f(r, g, b);
+    glRasterPos2i(x, g_nLin - y_baseline);
+    for (char c : s) glutBitmapCharacter(GLUT_BITMAP_HELVETICA_12, c);
+}
+
+void draw_control_panel() {
+    // Projecao 2D temporaria (1 unidade = 1 pixel, origem embaixo a esquerda)
+    glMatrixMode(GL_PROJECTION);
+    glPushMatrix();
+    glLoadIdentity();
+    glOrtho(0, g_nCol, 0, g_nLin, -1.0, 1.0);
+    glMatrixMode(GL_MODELVIEW);
+    glPushMatrix();
+    glLoadIdentity();
+
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+    int x0, y0, x1, y1;
+
+    if (!g_panel_visible) {
+        show_button_rect(x0, y0, x1, y1);
+        ui_rect(x0, y0, x1, y1, 0.05f, 0.05f, 0.1f, 0.75f, true);
+        ui_rect(x0, y0, x1, y1, 0.9f, 0.9f, 0.9f, 1.0f, false);
+        ui_text(x0 + 8, y0 + 14, "Painel [F]", 1.0f, 1.0f, 1.0f);
+    } else {
+        // Fundo e borda
+        ui_rect(PANEL_X, PANEL_Y, PANEL_X + PANEL_W, PANEL_Y + PANEL_H, 0.05f, 0.05f, 0.12f, 0.80f, true);
+        ui_rect(PANEL_X, PANEL_Y, PANEL_X + PANEL_W, PANEL_Y + PANEL_H, 0.9f, 0.9f, 0.9f, 1.0f, false);
+
+        // Titulo + botao ocultar
+        ui_text(PANEL_X + 8, PANEL_Y + 16, "Camera (Eye / At)", 1.0f, 0.85f, 0.2f);
+        toggle_rect(x0, y0, x1, y1);
+        ui_rect(x0, y0, x1, y1, 0.35f, 0.1f, 0.1f, 1.0f, true);
+        ui_rect(x0, y0, x1, y1, 0.9f, 0.9f, 0.9f, 1.0f, false);
+        ui_text(x0 + 6, y0 + 13, "-", 1.0f, 1.0f, 1.0f);
+
+        // 6 campos editaveis
+        for (int i = 0; i < FIELD_COUNT; i++) {
+            field_rect(i, x0, y0, x1, y1);
+            bool sel = (i == g_edit_field);
+            ui_text(PANEL_X + 8, y0 + 15, FIELD_LABELS[i], 0.9f, 0.9f, 0.9f);
+            ui_rect(x0, y0, x1, y1, sel ? 0.15f : 0.0f, sel ? 0.25f : 0.0f, sel ? 0.45f : 0.0f, 1.0f, true);
+            ui_rect(x0, y0, x1, y1, sel ? 1.0f : 0.6f, sel ? 0.85f : 0.6f, sel ? 0.2f : 0.6f, 1.0f, false);
+            ui_text(x0 + 5, y0 + 15, g_field_text[i] + (sel ? "_" : ""), 1.0f, 1.0f, 1.0f);
+        }
+
+        // Botao Aplicar
+        apply_rect(x0, y0, x1, y1);
+        ui_rect(x0, y0, x1, y1, 0.1f, 0.4f, 0.15f, 1.0f, true);
+        ui_rect(x0, y0, x1, y1, 0.9f, 0.9f, 0.9f, 1.0f, false);
+        ui_text(x0 + 70, y0 + 15, "Aplicar", 1.0f, 1.0f, 1.0f);
+
+        // Status
+        if (!g_panel_status.empty()) {
+            bool err = (g_panel_status != "Camera atualizada");
+            ui_text(PANEL_X + 8, y1 + 16, g_panel_status,
+                    err ? 1.0f : 0.4f, err ? 0.45f : 1.0f, err ? 0.45f : 0.5f);
+        }
+    }
+
+    glDisable(GL_BLEND);
+    glPopMatrix();
+    glMatrixMode(GL_PROJECTION);
+    glPopMatrix();
+    glMatrixMode(GL_MODELVIEW);
+}
+
 void display_callback() {
     if (g_needs_render) {
         render_raycasting();
         g_needs_render = false;
+        // A camera pode ter mudado (teclado/menu/preset): atualiza os campos
+        // do painel, exceto se o usuario estiver digitando neles.
+        if (g_edit_field < 0) panel_sync_from_camera();
     }
 
     glClear(GL_COLOR_BUFFER_BIT);
     glRasterPos2i(0, 0);
     glDrawPixels(g_nCol, g_nLin, GL_RGB, GL_UNSIGNED_BYTE, g_pixel_buffer);
+    draw_control_panel(); // painel 2D por cima da cena
     glutSwapBuffers();
 }
 
@@ -271,6 +535,9 @@ void reshape_callback(int w, int h) {
 // Controles de Teclado (WASD/QE, Zoom +/-, Projecoes P/O/B, Pontos de Fuga 1/2/3)
 // ----------------------------------------------------------------------------
 void keyboard_callback(unsigned char key, int, int) {
+    // Se um campo do painel esta selecionado, a tecla e digitacao, nao atalho
+    if (panel_handle_key(key)) return;
+
     const double move_step = 0.8;
     // Vetor de avanco horizontal da camera (projecao de -w no plano XZ)
     Vec3 forward_xz(-g_camera.w.x(), 0.0, -g_camera.w.z());
@@ -445,6 +712,10 @@ void keyboard_callback(unsigned char key, int, int) {
         case 'H':
             print_controls_help();
             return;
+        case 'f':
+        case 'F':
+            panel_toggle();
+            return;
 
         // --- Encerrar aplicacao ---
         case 27: // Tecla ESC
@@ -586,6 +857,9 @@ static void glut_menu_handler(int option) {
             g_needs_render     = true;
             glutPostRedisplay();
             break;
+        case MENU_TOGGLE_PANEL:
+            panel_toggle();
+            break;
         case MENU_RESET_CAMERA:
             keyboard_callback('R', 0, 0);
             break;
@@ -630,6 +904,7 @@ void create_glut_menus() {
     glutAddSubMenu("Zoom e Distancia Focal", submenu_zoom);
     glutAddMenuEntry("Iniciar/Pausar Giro 360 Automatico [Tecla G]", MENU_TOGGLE_AUTO_SPIN_360);
     glutAddMenuEntry("Limpar Selecao do Pick", MENU_CLEAR_PICK);
+    glutAddMenuEntry("Mostrar/Ocultar Painel Eye-At [Tecla F]", MENU_TOGGLE_PANEL);
     glutAddMenuEntry("Resetar Camera [Tecla R]", MENU_RESET_CAMERA);
     glutAddMenuEntry("Sair [ESC / X]", MENU_EXIT);
 
@@ -669,6 +944,7 @@ void print_controls_help() {
     std::cout << "  - Setas Teclado   : Orbitar 360 graus ao redor de At (<- / ->) e altura Y\n";
     std::cout << "  - Tecla G         : Iniciar / Pausar GIRO 360 GRAUS automatico\n";
     std::cout << "  - Tecla R         : Resetar camera e limpar Pick\n";
+    std::cout << "  - Tecla F         : Mostrar/ocultar painel Eye/At (clique no campo, digite, Tab/Enter/Aplicar)\n";
     std::cout << "  - Tecla H         : Exibir este resumo de atalhos\n";
     std::cout << "  - Tecla ESC ou X  : Encerrar programa\n";
     std::cout << "====================================================================\n";

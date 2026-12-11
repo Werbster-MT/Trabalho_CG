@@ -544,6 +544,29 @@ inline void setup_observatorio_primeiro_octante(HittableList& world, LightingSys
     apply_transform(*piramide_malha, rot_piramide);
     world.add(piramide_malha);
 
+    // ID 22: Esfera Satelite de Ouro (TRANSLACAO EXPLICITA via Transform().translate())
+    // A esfera base e modelada em (2.0, 1.4, 1.0) e a matriz de translacao
+    // T(14.4, 1.0, 5.0) a leva para o centro final (16.4, 2.4, 6.0), raio 0.50:
+    //   x em [15.9, 16.9], y em [1.9, 2.9], z em [5.5, 6.5] -> 100% no 1o octante.
+    auto satelite_base = std::make_shared<Sphere>(
+        22,
+        "Esfera Satelite de Ouro (base)",
+        Point3(2.00, 1.40, 1.00),
+        0.50,
+        Color(0.88, 0.72, 0.25),
+        mat_ouro
+    );
+    Mat4 translacao_satelite = Transform()
+        .translate(14.40, 1.00, 5.00)
+        .matrix();
+    world.add(std::make_shared<TransformedObject>(
+        22,
+        "Esfera Satelite de Ouro (Translacao Explicita 4x4)",
+        satelite_base,
+        translacao_satelite,
+        mat_ouro
+    ));
+
     // ------------------------------------------------------------------------
     // 7. Configuracao das Fontes de Luz no 1o Octante (Ambiente + 3 Fontes)
     // ------------------------------------------------------------------------

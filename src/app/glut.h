@@ -47,6 +47,15 @@ void keyboard_callback(unsigned char key, int x, int y);
 void special_keys_callback(int key, int x, int y);
 void mouse_click_callback(int button, int state, int mouseX, int mouseY);
 
+// Painel visual de edicao de Eye / At desenhado sobre a cena (OpenGL 2D + bitmap)
+extern bool g_panel_visible;                       // Painel visivel (true) ou oculto
+void draw_control_panel();                         // Desenha o painel (apos o glDrawPixels)
+bool panel_handle_mouse(int mouseX, int mouseY);   // true se o clique foi consumido pelo painel
+bool panel_handle_key(unsigned char key);          // true se a tecla foi consumida (campo em edicao)
+void panel_sync_from_camera();                     // Copia Eye/At atuais da camera para os campos
+void panel_apply();                                // Converte textos -> double e chama set_eye_at
+void panel_toggle();                               // Mostra / oculta o painel
+
 // Menus Pop-up do GLUT (botao direito do mouse)
 void create_glut_menus();
 void cleanup_resources();

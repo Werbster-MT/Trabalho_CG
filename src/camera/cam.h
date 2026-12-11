@@ -79,6 +79,31 @@ public:
     }
 
     // ------------------------------------------------------------------------
+    // ALTERACAO DINAMICA DE Eye / At / Up (usada pelo painel visual da janela)
+    // ------------------------------------------------------------------------
+    // Mantem inalterados: modo de projecao, distancia focal d e janela
+    // (xmin, xmax, ymin, ymax). Recalcula apenas a base (u, v, w).
+    // Validacoes (somente estas):
+    //   - Eye != At  (senao w = (Eye - At)/||Eye - At|| seria 0/0)
+    //   - Up nao nulo (senao cross(Up, w) seria sempre o vetor nulo)
+    // NAO restringe o sinal das coordenadas de Eye: a regra do 1o octante
+    // vale apenas para os OBJETOS do cenario, nao para a camera.
+    // Retorna true se aplicou, false se os dados foram rejeitados.
+    // ------------------------------------------------------------------------
+    bool set_eye_at(const Point3& eye_new, const Point3& at_new, const Vec3& up_new) {
+        const double eps = 1e-12;
+        // "!(x > eps)" tambem rejeita NaN
+        if (!((eye_new - at_new).length_squared() > eps)) return false;
+        if (!(up_new.length_squared() > eps)) return false;
+
+        eye = eye_new;
+        at  = at_new;
+        up  = up_new;
+        update_basis();
+        return true;
+    }
+
+    // ------------------------------------------------------------------------
     // CALCULO DA BASE ORTONORMAL DA CAMERA (u, v, w) - EXPLICACAO PARA ARGUICAO
     // ------------------------------------------------------------------------
     // Dado o ponto do observador (Eye), o ponto alvo (At) e o vetor vertical (Up):
