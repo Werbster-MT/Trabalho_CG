@@ -15,8 +15,17 @@
 - **Motor de Ray Casting na CPU (OpenMP):**
   - Resolução padrão de `600x600` pixels (com suporte a redimensionamento mantendo o mínimo de `500x500` pixels).
   - Varredura de linhas paralelizada com `#pragma omp parallel for` e compilação otimizada com `-O3 -fopenmp`.
-- **Cenário no Primeiro Octante ($x > 0, y > 0, z > 0$):**
-  - Todos os objetos e vértices do cenário estão posicionados estritamente em coordenadas positivas.
+- **Cenário Temático no Primeiro Octante ($x > 0, y > 0, z > 0$):**
+  - *"Santuário e Observatório Astronômico"*: composto por 21 elementos arquitetônicos e astronômicos (piso de mármore, muralhas de alvenaria, altar escalonado de obsidiana e mármore, pedestal de madeira entalhada, globo celeste, cristal estelar rotacionado por quatérnio, satélites orbitais, pórtico dórico com frontão triangular, gnômon de jade cisalhado, par de obeliscos com espelho em plano arbitrário e pirâmide solar em malha de triângulos).
+  - Todos os objetos, vértices e fontes de luz estão posicionados estritamente em coordenadas positivas ($x > 0, y > 0, z > 0$), com validação matemática automática na inicialização.
+- **Geometria, Malhas e Transformações 4x4:**
+  - Primitivas analíticas (`Sphere`, `Plane`, `Cilindro`, `Cone`) e malhas triangulares com AABB e Möller-Trumbore (`Triangulo`, `MeshObject`, `BoxMesh`, `CubeMesh`).
+  - Matrizes homogêneas $4 \times 4$ de Translação, Escala (incluindo não-uniforme com correção de normal $(M^{-1})^T$), Rotação em X/Y/Z, **Rotação em Eixo Arbitrário via Quatérnio**, **Cisalhamento (Shear)** e **Espelho/Reflexão em Plano Arbitrário**.
+- **Iluminação de Phong, Sombras, Materiais e Texturas (`stb_image`):**
+  - Modelo de reflexão local de Phong completo ($I = I_{\text{amb}} + I_{\text{dif}} + I_{\text{esp}}$) com **Luz Ambiente**, **Luz Pontual**, **Luz Direcional (Bônus)** e **Luz Spot Cônica (Bônus)** — todas comutáveis ao vivo.
+  - **Raios de Sombra (Shadow Rays)** com tratamento de *shadow acne* para todas as fontes luminosas.
+  - **Biblioteca com 11 materiais distintos** ($K_a, K_d, K_s, \text{shininess}$): Ouro Polido, Obsidiana Negra, Jade Esmeralda, Rubi Vítreo, Mármore Clássico, Bronze Antigo, Arenito Fosco, Prata Lunar, Turquesa Imperial, Madeira Entalhada e Lápis-Lazúli.
+  - **4 Texturas reais carregadas via `stb_image`** (`marble_tiles.png`, `stone_brick.png`, `celestial_globe.png`, `wood_carved.png`) com *tiling* UV e filtragem bilinear.
 - **Câmera Virtual Configurável (`Eye`, `At`, `Up`, `d`, `xmin`, `xmax`, `ymin`, `ymax`):**
   - Cálculo automático da base ortonormal dextrogira $(\vec{u}, \vec{v}, \vec{w})$.
   - **Três modos de projeção:**
@@ -35,9 +44,11 @@
 
 ```
 Trabalho_CG/
-├── Makefile                 # Script de compilação (MinGW-w64 / g++ + FreeGLUT + OpenMP)
+├── Makefile                 # Script de compilação multiplataforma (Linux / Windows MinGW-w64)
 ├── README.md                # Documentação geral do projeto
-├── main.cpp                 # Inicialização do cenário no 1º octante, câmera e loop GLUT
+├── main.cpp                 # Inicialização do cenário no 1º octante, iluminação, câmera e GLUT
+├── assets/
+│   └── textures/            # Texturas PNG carregadas via stb_image (mármore, pedra, globo, madeira)
 └── src/
     ├── app/                 # Janela GLUT, frame buffer RGB, loop OpenMP, Pick, teclado e menus
     ├── camera/              # Câmera virtual, base ortonormal (u, v, w), projeções e presets
@@ -97,11 +108,19 @@ mingw32-make clean
 | `1` | Preset de **1 Ponto de Fuga** (câmera frontal paralela ao plano $XY$) |
 | `2` | Preset de **2 Pontos de Fuga** (câmera na mesma altura $Y$, diagonal em $XZ$) |
 | `3` | Preset de **3 Pontos de Fuga** (câmera na diagonal em $XZ$ e inclinada em $Y$) |
+| `4` | Liga / Desliga a **Luz Ambiente** |
+| `5` | Liga / Desliga a **Luz Pontual** |
+| `6` | Liga / Desliga a **Luz Direcional** *(Bônus)* |
+| `7` | Liga / Desliga a **Luz Spot** *(Bônus)* |
+| `8` | Liga / Desliga as **Sombras (Shadow Rays)** |
+| `9` | Liga / Desliga as **Texturas (`stb_image`)** |
+| `L` ou `0` | Reativa todas as fontes de luz, sombras e texturas |
 | `+` / `-` | **Zoom In / Zoom Out** (altera os limites da janela $x_{\min}, x_{\max}, y_{\min}, y_{\max}$) |
 | `]` / `[` | Aumenta / Diminui a **distância focal ($d$)** |
 | `W` `A` `S` `D` | Move a câmera horizontalmente pelo 1º octante |
 | `Q` / `E` | Move a câmera verticalmente (eixo $Y$) |
-| **Setas ($\leftarrow, \rightarrow, \uparrow, \downarrow$)** | Orbita a câmera ao redor do ponto de visada `At` e ajusta a elevação |
+| **Setas ($\leftarrow, \rightarrow, \uparrow, \downarrow$)** | Orbita a câmera **360° livres** ao redor do ponto de visada `At` e ajusta a elevação |
+| `G` | Inicia / Pausa o **Giro 360° Contínuo Automático** ao redor do cenário |
 | `R` | Reseta a câmera para a posição inicial e limpa a seleção do Pick |
 | `H` | Exibe o resumo de atalhos no terminal |
 | `ESC` ou `X` | Encerra a aplicação |

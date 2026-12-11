@@ -2,6 +2,7 @@
 #define HITTABLE_H
 
 #include "../ray/ray.h"
+#include "../material/material.h"
 #include <memory>
 #include <vector>
 #include <string>
@@ -10,14 +11,18 @@
 // ============================================================================
 // Modulo: src/objects/hittable.h
 // Interface Base para Intersecao Raio-Objeto e Identificacao no Pick (Pessoa 1)
-// + Mocks iniciais de Sphere, Plane e Box no 1o Octante (para testes imediatos)
+// + Base compartilhada para Primitivas (Pessoa 2) e Materiais/UV (Pessoa 3)
 //
 // Pontos de integracao:
-// - Pessoa 2: Herdara de `Hittable` para implementar `Sphere`, `Plane`,
-//   `Cilindro`, `Cone`, `Triangulo`, `MeshObject` e `Transform`.
-// - Pessoa 3: Utilizara `HitRecord` (ponto, normal, u, v, material) para
+// - Pessoa 2: Herda de `Hittable` para implementar `Sphere`, `Plane`,
+//   `Cilindro`, `Cone`, `Triangulo`, `MeshObject`, `BoxMesh` e `CubeMesh`.
+// - Pessoa 3: Utiliza `HitRecord` (ponto, normal, u, v, material) para
 //   calcular o Modelo de Phong (Ambiente + Difusa + Especular) e Shadow Rays.
 // ============================================================================
+
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
 
 class Hittable;
 
@@ -47,20 +52,7 @@ inline std::string object_type_to_string(ObjectType type) {
     }
 }
 
-// Stub de Material para integracao limpa com a Pessoa 3
-struct Material {
-    Color  ka        = Color(0.2, 0.2, 0.2); // Coeficiente ambiente
-    Color  kd        = Color(0.8, 0.8, 0.8); // Coeficiente difuso
-    Color  ks        = Color(0.4, 0.4, 0.4); // Coeficiente especular
-    double shininess = 32.0;                 // Expoente especular de Phong (n)
-    std::string name = "Padrao";
-
-    Material() = default;
-    Material(const Color& ambient, const Color& diffuse, const Color& specular, double shin, const std::string& mat_name = "Material")
-        : ka(ambient), kd(diffuse), ks(specular), shininess(shin), name(mat_name) {}
-};
-
-using material = Material;
+// Material completo definido em `src/material/material.h` (Pessoa 3)
 
 // ============================================================================
 // Estrutura HitRecord: armazena todos os dados da intersecao mais proxima
@@ -80,6 +72,7 @@ public:
     ObjectType        object_type = ObjectType::Unknown;
     Color             base_color  = Color(0.8, 0.8, 0.8);
     std::shared_ptr<Material> mat = nullptr;       // Ponteiro para o material (Pessoa 3)
+    int               material_id = -1;            // ID do material associado (Pessoa 3)
     const Hittable*   obj         = nullptr;       // Ponteiro para o objeto atingido
 
     // Garante que a normal aponte sempre contra o raio incidente
@@ -100,6 +93,17 @@ protected:
     std::string obj_name = "Objeto";
     Color       obj_color = Color(0.8, 0.8, 0.8);
     std::shared_ptr<Material> mat = nullptr;
+
+    // Preenche os metadados comuns do HitRecord para Pick e sombreamento
+    void fill_hit_metadata(HitRecord& rec, ObjectType obj_type, const Color& surface_col) const {
+        rec.object_id   = obj_id;
+        rec.object_name = obj_name;
+        rec.object_type = obj_type;
+        rec.base_color  = surface_col;
+        rec.mat         = mat;
+        rec.material_id = (mat != nullptr) ? mat->material_id : -1;
+        rec.obj         = this;
+    }
 
 public:
     virtual ~Hittable() = default;
@@ -152,136 +156,40 @@ public:
 using hittable_list = HittableList;
 
 // ============================================================================
-// MOCK 1: Sphere (Esfera no 1o Octante para teste imediato da Camera e do Pick)
-// Equacao implicita: (P - C) . (P - C) = R^2
-// Substituindo P(t) = O + t*d:
-//   (d.d)*t^2 + 2*(d.(O-C))*t + ((O-C).(O-C) - R^2) = 0
+// Utilitarios geometricos compartilhados entre primitivas (Pessoa 2)
 // ============================================================================
-class Sphere : public Hittable {
-public:
-    Point3 center;
-    double radius;
 
-    Sphere(int id, const std::string& name, const Point3& c, double r, const Color& col, std::shared_ptr<Material> m = nullptr)
-        : center(c), radius(r) {
-        obj_id    = id;
-        obj_name  = name;
-        obj_color = col;
-        mat       = m;
-    }
+// Constroi base ortonormal (tangent, bitangent) perpendicular ao vetor unitario n
+inline void make_orthonormal_basis(const Vec3& n, Vec3& tangent, Vec3& bitangent) {
+    Vec3 helper = (std::fabs(n.x()) > 0.9) ? Vec3(0.0, 1.0, 0.0) : Vec3(1.0, 0.0, 0.0);
+    tangent   = unit_vector(cross(helper, n));
+    bitangent = cross(n, tangent);
+}
 
-    ObjectType type() const override { return ObjectType::Sphere; }
+// Testa intersecao raio-disco finito (usado pelas tampas de Cilindro e Cone)
+inline bool intersect_disk(const Ray& r, double ray_tmin, double ray_tmax,
+                           const Point3& center, const Vec3& outward_normal,
+                           double radius, double& t_hit, double& u_out, double& v_out) {
+    double denom = dot(r.direction(), outward_normal);
+    if (std::fabs(denom) < 1e-8) return false;
 
-    bool hit(const Ray& r, double ray_tmin, double ray_tmax, HitRecord& rec) const override {
-        Vec3 oc = r.origin() - center;
-        double a = r.direction().length_squared();
-        double half_b = dot(oc, r.direction());
-        double c = oc.length_squared() - radius * radius;
+    double t = dot(center - r.origin(), outward_normal) / denom;
+    if (t <= ray_tmin || t >= ray_tmax) return false;
 
-        double discriminant = half_b * half_b - a * c;
-        if (discriminant < 0.0) return false;
+    Vec3 offset = r.at(t) - center;
+    if (offset.length_squared() > radius * radius) return false;
 
-        double sqrtd = std::sqrt(discriminant);
-
-        // Testa primeiro a menor raiz positiva (intersecao mais proxima da camera)
-        double root = (-half_b - sqrtd) / a;
-        if (root <= ray_tmin || root >= ray_tmax) {
-            root = (-half_b + sqrtd) / a;
-            if (root <= ray_tmin || root >= ray_tmax) {
-                return false;
-            }
-        }
-
-        rec.t = root;
-        rec.p = r.at(rec.t);
-        Vec3 outward_normal = (rec.p - center) / radius;
-        rec.set_face_normal(r, outward_normal);
-
-        rec.object_id   = obj_id;
-        rec.object_name = obj_name;
-        rec.object_type = ObjectType::Sphere;
-        rec.base_color  = obj_color;
-        rec.mat         = mat;
-        rec.obj         = this;
-        return true;
-    }
-};
+    Vec3 e1, e2;
+    make_orthonormal_basis(outward_normal, e1, e2);
+    t_hit = t;
+    double inv_diam = (radius > 1e-12) ? (0.5 / radius) : 0.0;
+    u_out = 0.5 + dot(offset, e1) * inv_diam;
+    v_out = 0.5 + dot(offset, e2) * inv_diam;
+    return true;
+}
 
 // ============================================================================
-// MOCK 2: Plane (Plano limitado ao 1o Octante com malha quadriculada opcional)
-// Equacao do plano: (P - P0) . n = 0
-// Substituindo P(t) = O + t*d:
-//   t = ((P0 - O) . n) / (d . n)
-// Limitado a [min_x, max_x] x [min_z, max_z] com coordenadas estritamente > 0
-// para respeitar rigorosamente a Regra do Primeiro Octante!
-// ============================================================================
-class Plane : public Hittable {
-public:
-    Point3 point;
-    Vec3   normal_vec;
-    double min_x, max_x;
-    double min_z, max_z;
-    bool   checkerboard;
-
-    Plane(int id, const std::string& name, const Point3& p0, const Vec3& n,
-          const Color& col, double xmin_bound = 0.5, double xmax_bound = 19.5,
-          double zmin_bound = 0.5, double zmax_bound = 19.5,
-          bool use_checker = true, std::shared_ptr<Material> m = nullptr)
-        : point(p0), normal_vec(unit_vector(n)),
-          min_x(xmin_bound), max_x(xmax_bound),
-          min_z(zmin_bound), max_z(zmax_bound),
-          checkerboard(use_checker) {
-        obj_id    = id;
-        obj_name  = name;
-        obj_color = col;
-        mat       = m;
-    }
-
-    ObjectType type() const override { return ObjectType::Plane; }
-
-    bool hit(const Ray& r, double ray_tmin, double ray_tmax, HitRecord& rec) const override {
-        double denom = dot(normal_vec, r.direction());
-        if (std::fabs(denom) < 1e-6) return false; // Raio paralelo ao plano
-
-        double t = dot(point - r.origin(), normal_vec) / denom;
-        if (t <= ray_tmin || t >= ray_tmax) return false;
-
-        Point3 p = r.at(t);
-
-        // Recorte estrito no 1o octante (x > 0, y > 0, z > 0)
-        if (p.x() < min_x || p.x() > max_x || p.z() < min_z || p.z() > max_z || p.y() <= 0.0) {
-            return false;
-        }
-
-        rec.t = t;
-        rec.p = p;
-        rec.set_face_normal(r, normal_vec);
-
-        // Padrao xadrez (checkerboard) no chao do 1o octante:
-        // Ajuda a visualizar imediatamente as linhas paralelas a X e Z
-        // convergindo para 1, 2 ou 3 pontos de fuga!
-        Color surface_col = obj_color;
-        if (checkerboard) {
-            int ix = static_cast<int>(std::floor(p.x()));
-            int iz = static_cast<int>(std::floor(p.z()));
-            bool is_even = ((ix + iz) % 2 == 0);
-            surface_col = is_even ? obj_color : (obj_color * 0.55);
-        }
-
-        rec.object_id   = obj_id;
-        rec.object_name = obj_name;
-        rec.object_type = ObjectType::Plane;
-        rec.base_color  = surface_col;
-        rec.mat         = mat;
-        rec.obj         = this;
-        return true;
-    }
-};
-
-// ============================================================================
-// MOCK 3: AxisAlignedBox (Bloco ortogonal no 1o Octante)
-// Ideal para demonstrar 1, 2 e 3 Pontos de Fuga ao professor, pois possui
-// 3 conjuntos de arestas mutuamente ortogonais (paralelas aos eixos X, Y e Z).
+// AxisAlignedBox (Bloco ortogonal no 1o Octante)
 // ============================================================================
 class AxisAlignedBox : public Hittable {
 public:
@@ -345,12 +253,8 @@ public:
         if (std::fabs(rec.p.y() - box_min.y()) < edge_eps || std::fabs(rec.p.y() - box_max.y()) < edge_eps) near_bounds++;
         if (std::fabs(rec.p.z() - box_min.z()) < edge_eps || std::fabs(rec.p.z() - box_max.z()) < edge_eps) near_bounds++;
 
-        rec.base_color  = (near_bounds >= 2) ? (obj_color * 0.35) : obj_color;
-        rec.object_id   = obj_id;
-        rec.object_name = obj_name;
-        rec.object_type = ObjectType::Box;
-        rec.mat         = mat;
-        rec.obj         = this;
+        Color surface_col = (near_bounds >= 2) ? (obj_color * 0.35) : obj_color;
+        fill_hit_metadata(rec, ObjectType::Box, surface_col);
         return true;
     }
 };

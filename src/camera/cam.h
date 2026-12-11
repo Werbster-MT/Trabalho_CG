@@ -314,21 +314,21 @@ public:
 
     // ------------------------------------------------------------------------
     // MOVIMENTACAO INTERATIVA DA CAMERA (Teclado WASD / QE / Setas)
-    // Mantem Eye sempre no 1o octante (x > 0.2, y > 0.2, z > 0.2)
+    // Permite orbita completa de 360 graus ao redor do cenario no 1o octante,
+    // mantendo Eye acima do nivel do piso (y > 0.25).
     // ------------------------------------------------------------------------
     void translate_camera(const Vec3& delta) {
         Point3 new_eye = eye + delta;
         Point3 new_at  = at  + delta;
 
-        // Garante que a camera permaneca no 1o octante
-        if (new_eye.x() > 0.2 && new_eye.y() > 0.2 && new_eye.z() > 0.2) {
+        if (new_eye.y() > 0.25) {
             eye = new_eye;
             at  = new_at;
             update_basis();
         }
     }
 
-    // Orbita a camera horizontalmente ( em torno do eixo Y passando por At )
+    // Orbita a camera horizontalmente em 360 graus livres em torno do eixo Y passando por At
     void orbit_horizontal(double angle_rad) {
         Vec3 offset = eye - at;
         double cos_a = std::cos(angle_rad);
@@ -337,11 +337,8 @@ public:
         double nx =  offset.x() * cos_a + offset.z() * sin_a;
         double nz = -offset.x() * sin_a + offset.z() * cos_a;
 
-        Point3 candidate(at.x() + nx, eye.y(), at.z() + nz);
-        if (candidate.x() > 0.2 && candidate.z() > 0.2) {
-            eye = candidate;
-            update_basis();
-        }
+        eye = Point3(at.x() + nx, eye.y(), at.z() + nz);
+        update_basis();
     }
 
     // Altera a altura (eixo Y) do Eye mantendo o foco em At
