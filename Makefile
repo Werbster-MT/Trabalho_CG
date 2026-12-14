@@ -7,8 +7,7 @@ CXX      = g++
 CXXFLAGS = -std=c++17 -Wall -Wextra -O3 -fopenmp
 
 # Arquivos-fonte e cabecalhos do projeto:
-# Inclui main.cpp, o modulo da Pessoa 1 (src/app, src/camera, src/ray, src/vectors)
-# e ja deixa preparado o wildcard para os modulos da Pessoa 2 e da Pessoa 3.
+# Inclui main.cpp e todos os modulos do projeto em src/
 SRC = main.cpp \
       src/app/glut.cpp \
       $(wildcard src/ray/*.cpp) \

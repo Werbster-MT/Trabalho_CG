@@ -17,7 +17,7 @@
 #include <vector>
 
 // ============================================================================
-// Modulo: src/colors/phong.h (Pessoa 3)
+// Modulo: src/colors/phong.h
 // Descricao:
 //   Implementa o Modelo de Reflexao Local de Phong completo acoplado ao
 //   lancamento de Raios de Sombra (Shadow Rays) para multiplas fontes de luz:
@@ -26,7 +26,7 @@
 //   - Luz Direcional (bonus +0.5)
 //   - Luz Spot       (bonus +1.0)
 //
-//   EXPLICACAO MATEMATICA PARA ARGUICAO (Phong + Shadow Rays):
+//   MODELO MATEMATICO (Phong + Shadow Rays):
 //   Para um ponto de intersecao P com normal unitaria N e observador na
 //   direcao V = normalize(-raio.dir):
 //
@@ -196,7 +196,7 @@ public:
             }
         }
 
-        // Realce visual de selecao do objeto clicado na Funcao de Pick (Pessoa 1)
+        // Realce visual de selecao do objeto clicado na Funcao de Pick
         if (picked_id != -1 && rec.object_id == picked_id) {
             double rim = 1.0 - std::fabs(dot(N, V));
             Color highlight_tint(1.0, 0.85, 0.15);

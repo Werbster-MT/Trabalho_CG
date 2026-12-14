@@ -4,7 +4,7 @@
 #include "hittable.h"
 
 // ============================================================================
-// Modulo: src/objects/plane.h (Pessoa 2)
+// Modulo: src/objects/plane.h
 // Plano finito delimitado no 1o Octante (x > 0, y > 0, z > 0)
 // Equacao: (P - P0) . n = 0
 // ============================================================================

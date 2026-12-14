@@ -8,7 +8,7 @@
 #include <utility>
 
 // ============================================================================
-// Modulo: src/material/material.h (Pessoa 3)
+// Modulo: src/material/material.h
 // Descricao:
 //   Define a estrutura de Material para o Modelo de Reflexao Local de Phong
 //   e uma biblioteca de materiais distintos fisicamente coerentes:
@@ -71,7 +71,7 @@ struct Material {
 using material = Material;
 
 // ============================================================================
-// Biblioteca de Materiais Distintos para o Cenario Tematico (Pessoa 3)
+// Biblioteca de Materiais Distintos para o Cenario Tematico
 // Contem muito mais que o minimo obrigatorio de 4 materiais (metais polidos,
 // gemas vitreas, marmores acetinados, madeira entalhada e rocha fosca).
 // ============================================================================

@@ -6,11 +6,11 @@
 #include <string>
 
 // ============================================================================
-// Modulo: src/colors/luz_dir.h (Pessoa 3 - Bonus Estrategico +0.5)
+// Modulo: src/colors/luz_dir.h (Bonus Estrategico +0.5)
 // Descricao:
 //   Fonte de Luz Direcional (Fonte no Infinito, ex: Luz Solar).
 //
-//   EXPLICACAO MATEMATICA PARA ARGUICAO:
+//   MODELO MATEMATICO:
 //   - Como a fonte esta infinitamente distante, todos os raios luminosos
 //     chegam PARALELOS ao cenario com direcao de propagacao constante `dir`.
 //   - O versor incidente `L` (que aponta da superficie para a fonte) nao

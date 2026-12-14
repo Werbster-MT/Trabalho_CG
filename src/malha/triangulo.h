@@ -4,7 +4,7 @@
 #include "../objects/hittable.h"
 
 // ============================================================================
-// Modulo: src/malha/triangulo.h (Pessoa 2)
+// Modulo: src/malha/triangulo.h
 // Triangulo 3D com intersecao pelo algoritmo de Moller-Trumbore,
 // normal geometrica unitaria e interpolacao baricentrica de coordenadas UV.
 // ============================================================================

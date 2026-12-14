@@ -4,7 +4,7 @@
 #include "../vectors/vec.h"
 
 // ============================================================================
-// Modulo: src/ray/ray.h (Pessoa 1)
+// Modulo: src/ray/ray.h
 // Descricao:
 //   Representa um raio 3D parametrizado pela semirreta:
 //       P(t) = O + t * d,   para t > 0
@@ -38,7 +38,7 @@ private:
     Vec3   dir;
 };
 
-// Alias em minusculo para compatibilidade com os modulos da Pessoa 2 e Pessoa 3
+// Alias em minusculo para compatibilidade entre modulos
 using ray = Ray;
 
 #endif // RAY_H

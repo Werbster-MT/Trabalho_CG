@@ -16,7 +16,7 @@
   - Resolução padrão de `600x600` pixels (com suporte a redimensionamento mantendo o mínimo de `500x500` pixels).
   - Varredura de linhas paralelizada com `#pragma omp parallel for` e compilação otimizada com `-O3 -fopenmp`.
 - **Cenário Temático no Primeiro Octante ($x > 0, y > 0, z > 0$):**
-  - *"Santuário e Observatório Astronômico"*: composto por 21 elementos arquitetônicos e astronômicos (piso de mármore, muralhas de alvenaria, altar escalonado de obsidiana e mármore, pedestal de madeira entalhada, globo celeste, cristal estelar rotacionado por quatérnio, satélites orbitais, pórtico dórico com frontão triangular, gnômon de jade cisalhado, par de obeliscos com espelho em plano arbitrário e pirâmide solar em malha de triângulos).
+  - *"Santuário e Observatório Astronômico"*: composto por 22 elementos arquitetônicos e astronômicos (piso de mármore, muralhas de alvenaria, altar escalonado de obsidiana e mármore, pedestal de madeira entalhada, globo celeste, cristal estelar rotacionado por quatérnio, satélites orbitais, esfera satélite transladada, pórtico dórico com frontão triangular, gnômon de jade cisalhado, par de obeliscos com espelho em plano arbitrário e pirâmide solar em malha de triângulos).
   - Todos os objetos, vértices e fontes de luz estão posicionados estritamente em coordenadas positivas ($x > 0, y > 0, z > 0$), com validação matemática automática na inicialização.
 - **Geometria, Malhas e Transformações 4x4:**
   - Primitivas analíticas (`Sphere`, `Plane`, `Cilindro`, `Cone`) e malhas triangulares com AABB e Möller-Trumbore (`Triangulo`, `MeshObject`, `BoxMesh`, `CubeMesh`).
@@ -122,5 +122,8 @@ mingw32-make clean
 | **Setas ($\leftarrow, \rightarrow, \uparrow, \downarrow$)** | Orbita a câmera **360° livres** ao redor do ponto de visada `At` e ajusta a elevação |
 | `G` | Inicia / Pausa o **Giro 360° Contínuo Automático** ao redor do cenário |
 | `R` | Reseta a câmera para a posição inicial e limpa a seleção do Pick |
+| `F` | Mostra / Oculta o **Painel Lateral Direito** (`360 x 600` px — Abas: Câmera, Objeto Pick e Iluminação) |
 | `H` | Exibe o resumo de atalhos no terminal |
 | `ESC` ou `X` | Encerra a aplicação |
+
+---

@@ -11,7 +11,7 @@
 #include <vector>
 
 // ============================================================================
-// Modulo: src/texture/texture.h (Pessoa 3)
+// Modulo: src/texture/texture.h
 // Descricao:
 //   Sistema de Mapeamento de Texturas 2D (u, v) para o Motor de Ray Casting:
 //   - Texture           : Interface abstrata base `value(u, v, p)`
@@ -21,8 +21,8 @@
 //                         via `stb_image`, com repeticao (tiling UV), inversao
 //                         do eixo V de imagem e filtragem bilinear suave.
 //
-//   EXPLICACAO PARA ARGUICAO (Mapeamento UV + stb_image):
-//   1. Cada primitiva/malha da Pessoa 2 preenche `rec.u` e `rec.v` em [0, 1]
+//   FUNCIONAMENTO (Mapeamento UV + stb_image):
+//   1. Cada primitiva/malha preenche `rec.u` e `rec.v` em [0, 1]
 //      (ex: coordenadas esfericas (theta, phi) na Esfera, cilindricas no
 //      Cilindro/Cone, planares no Plano e baricentricas nos Triangulos).
 //   2. Aplicamos fator de repeticao (tiling) `u' = frac(u * repeat_u)` e

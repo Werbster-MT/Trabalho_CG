@@ -4,7 +4,7 @@
 #include "hittable.h"
 
 // ============================================================================
-// Modulo: src/objects/cone.h (Pessoa 2)
+// Modulo: src/objects/cone.h
 // Cone circular reto finito definido por:
 //   - base_center (B): centro do disco da base
 //   - axis        (a): eixo unitario da base ate o apice (vertice)

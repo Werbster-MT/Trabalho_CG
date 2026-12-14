@@ -1,5 +1,5 @@
 // ============================================================================
-// Modulo: src/texture/stb_image_impl.cpp (Pessoa 3)
+// Modulo: src/texture/stb_image_impl.cpp
 // Descricao:
 //   Unidade de traducao dedicada para instanciar a implementacao da biblioteca
 //   single-header `stb_image.h` uma unica vez no executavel, evitando erros de
