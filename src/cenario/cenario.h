@@ -364,7 +364,7 @@ inline void print_checklist_audit(const HittableList& world, const LightingSyste
     std::cout << " 11. " << ok(find_object_by_id(world, 19) != nullptr) << " Rotacao em eixo arbitrario via Quaternios (ID 19 - Tubo do Telescopio)\n";
     std::cout << " 12. " << ok(find_object_by_id(world, 11) != nullptr) << " Escala 4x4 (ID 11 - Planeta Rubi Elipsoidal)\n";
     std::cout << " 13. " << ok(find_object_by_id(world, 21) != nullptr) << " Cisalhamento / Shear (+0.5) (ID 21 - Gnomon do Relogio de Sol)\n";
-    std::cout << " 14. [OK] Espelho em plano arbitrario (+0.5) (Householder via Painel/Menu ao vivo)\n";
+    std::cout << " 14. " << ok(find_object_by_id(world, 17) != nullptr) << " Espelho em plano arbitrario (+0.5) (ID 17 - Pinaculo Leste Espelhado + Ao Vivo)\n";
     std::cout << " 15. " << ok(!lighting.point_lights.empty()) << " Luz Pontual (Obrigatoria)\n";
     std::cout << " 16. " << ok(!lighting.spot_lights.empty())  << " Luz Spot (+1.0)\n";
     std::cout << " 17. " << ok(!lighting.dir_lights.empty())   << " Luz Direcional (+0.5)\n";
@@ -552,30 +552,13 @@ inline void setup_observatorio_primeiro_octante(HittableList& world, LightingSys
         mat_globo_celeste
     ));
 
-    // ID 9: Esfera Estelar Dourado Flutuante (CubeMesh + ROTACAO EM EIXO ARBITRARIO via Quaternio)
-    // Esfera base
-    auto esfera_base = std::make_shared<Sphere>(
+    // ID 9: Esfera Solar Dourada Flutuante (Sphere)
+    world.add(std::make_shared<Sphere>(
         9,
-        "Esfera Larga Horizontal",
-        Point3(10.00, 6.80, 10.0),  // centro
-        0.65,                       // raio base
+        "Esfera Solar Dourada Flutuante",
+        Point3(10.00, 6.80, 10.00),
+        0.65,
         Color(0.88, 0.72, 0.25),
-        mat_ouro
-    );
-
-    // Escala nao-uniforme em torno do proprio centro:
-    // - sx > 1.0 alarga na horizontal (eixo X)
-    // - sy = 1.0 mantem a altura (eixo Y)
-    // - sz = 1.0 mantem a profundidade (ou coloque sz > 1.0 para alargar em X e Z)
-    Mat4 escala_horizontal = Transform()
-        .scale_around(Point3(10.00, 5.95, 5.26), 1.0, 1.0, 1.0)
-        .matrix();
-
-    world.add(std::make_shared<TransformedObject>(
-        9,
-        "Esfera Larga Horizontal (Escala Nao-Uniforme)",
-        esfera_base,
-        escala_horizontal,
         mat_ouro
     ));
 
@@ -678,7 +661,8 @@ inline void setup_observatorio_primeiro_octante(HittableList& world, LightingSys
 
 
     // ID 16 & 17: Pinaculos Conicos de Bronze sobre o Portico (Cones)
-    world.add(std::make_shared<Cone>(
+    // ID 17 e gerado por Espelho (Reflexao de Householder) do ID 16 no plano central X = 10
+    auto pinaculo_oeste = std::make_shared<Cone>(
         16,
         "Pinaculo Conico Oeste de Bronze",
         Point3(5.60, 5.08, 4.60),
@@ -687,16 +671,18 @@ inline void setup_observatorio_primeiro_octante(HittableList& world, LightingSys
         1.55,
         Color(0.72, 0.44, 0.19),
         mat_bronze
-    ));
+    );
+    world.add(pinaculo_oeste);
 
-    world.add(std::make_shared<Cone>(
+    Mat4 espelho_pinaculo = Mat4::reflection(
+        Point3(10.00, 5.08, 4.60),
+        Vec3(1.0, 0.0, 0.0)
+    );
+    world.add(std::make_shared<TransformedObject>(
         17,
-        "Pinaculo Conico Leste de Bronze",
-        Point3(14.40, 5.08, 4.60),
-        Vec3(0.0, 1.0, 0.0),
-        0.62,
-        1.55,
-        Color(0.72, 0.44, 0.19),
+        "Pinaculo Conico Leste de Bronze (Espelho em Plano X=10)",
+        pinaculo_oeste,
+        espelho_pinaculo,
         mat_bronze
     ));
 
