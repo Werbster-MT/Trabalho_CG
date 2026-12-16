@@ -11,7 +11,7 @@
 #endif
 
 // ============================================================================
-// Modulo: src/transform/transform.h (Pessoa 2)
+// Modulo: src/transform/transform.h
 // Matrizes homogeneas 4x4 (row-major, convencao vetor-coluna: p' = M * p)
 //   - Multiplicacao matriz-matriz, matriz-ponto (w=1), matriz-vetor (w=0)
 //   - Transposta, determinante 3x3 e inversa geral 4x4 (Gauss-Jordan)

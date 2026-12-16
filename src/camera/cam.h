@@ -12,7 +12,7 @@
 #endif
 
 // ============================================================================
-// Modulo: src/camera/cam.h (Pessoa 1)
+// Modulo: src/camera/cam.h
 // Descricao:
 //   Implementa a Camera Virtual completa do Motor de Ray Casting:
 //   1. Parametros extrinsecos: Eye (posicao), At (ponto de visada) e Up (orientacao)
@@ -96,6 +96,13 @@ public:
         if (!((eye_new - at_new).length_squared() > eps)) return false;
         if (!(up_new.length_squared() > eps)) return false;
 
+        Vec3 dir_w  = unit_vector(eye_new - at_new);
+        Vec3 up_u   = unit_vector(up_new);
+        if (std::fabs(dot(dir_w, up_u)) > 0.999) {
+            std::cout << "  [Aviso Camera] Up paralelo a (Eye - At) (ex: vista de topo); "
+                      << "aplicando vetor de referencia seguro interno.\n";
+        }
+
         eye = eye_new;
         at  = at_new;
         up  = up_new;
@@ -104,7 +111,41 @@ public:
     }
 
     // ------------------------------------------------------------------------
-    // CALCULO DA BASE ORTONORMAL DA CAMERA (u, v, w) - EXPLICACAO PARA ARGUICAO
+    // ALTERACAO DINAMICA COMPLETA (Eye, At, Up, d, xmin, xmax, ymin, ymax)
+    // Mantem o modo de projecao atual, valida Eye != At, Up != 0, d > 0 e
+    // limites de janela validos, e protege contra Up paralelo a (Eye - At).
+    // ------------------------------------------------------------------------
+    bool set_full_params(const Point3& eye_new, const Point3& at_new, const Vec3& up_new,
+                         double d_new, double xmin_new, double xmax_new,
+                         double ymin_new, double ymax_new) {
+        const double eps = 1e-12;
+        if (!((eye_new - at_new).length_squared() > eps)) return false;
+        if (!(up_new.length_squared() > eps)) return false;
+        if (!(std::isfinite(d_new) && d_new > 1e-4)) return false;
+        if (!(std::isfinite(xmin_new) && std::isfinite(xmax_new) && xmax_new > xmin_new + 1e-4)) return false;
+        if (!(std::isfinite(ymin_new) && std::isfinite(ymax_new) && ymax_new > ymin_new + 1e-4)) return false;
+
+        Vec3 dir_w = unit_vector(eye_new - at_new);
+        Vec3 up_u  = unit_vector(up_new);
+        if (std::fabs(dot(dir_w, up_u)) > 0.999) {
+            std::cout << "  [Aviso Camera] Up paralelo a (Eye - At); "
+                      << "aplicando vetor de referencia seguro interno.\n";
+        }
+
+        eye  = eye_new;
+        at   = at_new;
+        up   = up_new;
+        d    = d_new;
+        xmin = xmin_new;
+        xmax = xmax_new;
+        ymin = ymin_new;
+        ymax = ymax_new;
+        update_basis();
+        return true;
+    }
+
+    // ------------------------------------------------------------------------
+    // CALCULO DA BASE ORTONORMAL DA CAMERA (u, v, w)
     // ------------------------------------------------------------------------
     // Dado o ponto do observador (Eye), o ponto alvo (At) e o vetor vertical (Up):
     //
@@ -126,10 +167,16 @@ public:
     void update_basis() {
         w = unit_vector(eye - at);
 
-        // Tratamento de seguranca caso Eye - At fique quase paralelo ao vetor Up
-        Vec3 safe_up = up;
-        if (std::fabs(dot(unit_vector(safe_up), w)) > 0.999) {
-            safe_up = Vec3(0.0, 0.0, 1.0);
+        // Protecao contra vetor Up paralelo a direcao de visada (Eye - At):
+        // Se |dot(w, unit(up))| > 0.999 (ex: vista de topo com mesmo X e Z),
+        // substitui internamente por (0, 0, -1) (ou (1, 0, 0) se paralelo a Z)
+        // para nunca gerar divisao por zero ou tela preta.
+        Vec3 safe_up = unit_vector(up);
+        if (safe_up.length_squared() < 1e-12 || std::fabs(dot(w, safe_up)) > 0.999) {
+            safe_up = Vec3(0.0, 0.0, -1.0);
+            if (std::fabs(dot(w, safe_up)) > 0.999) {
+                safe_up = Vec3(1.0, 0.0, 0.0);
+            }
         }
 
         u = unit_vector(cross(safe_up, w));
@@ -158,7 +205,7 @@ public:
     }
 
     // ------------------------------------------------------------------------
-    // GERACAO DE RAIOS NAS 3 PROJECOES - EXPLICACAO MATEMATICA PARA ARGUICAO
+    // GERACAO DE RAIOS NAS 3 PROJECOES (MODELO MATEMATICO)
     // ------------------------------------------------------------------------
     // Recebe a linha (row) e coluna (col) do frame buffer e retorna o raio
     // P(t) = O + t * dir correspondente no espaco do mundo:

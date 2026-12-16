@@ -4,7 +4,7 @@
 #include "hittable.h"
 
 // ============================================================================
-// Modulo: src/objects/sphere.h (Pessoa 2)
+// Modulo: src/objects/sphere.h
 // Esfera analitica: (P - C) . (P - C) = R^2
 // ============================================================================
 class Sphere : public Hittable {

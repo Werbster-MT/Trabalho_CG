@@ -6,7 +6,7 @@
 #include <vector>
 
 // ============================================================================
-// Modulo: src/malha/mesh_object.h (Pessoa 2)
+// Modulo: src/malha/mesh_object.h
 // Caixa envoltoria (AABB) + Malha composta por lista de triangulos (MeshObject).
 // ============================================================================
 struct AABB {

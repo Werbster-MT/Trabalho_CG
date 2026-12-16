@@ -6,7 +6,7 @@
 #include <algorithm>
 
 // ============================================================================
-// Modulo: src/vectors/vec.h (Pessoa 1)
+// Modulo: src/vectors/vec.h
 // Descricao:
 //   Implementa a classe matematica Vec3 (tambem usada como Point3 e Color)
 //   com todas as operacoes vetoriais fundamentais para o Ray Casting:
@@ -16,9 +16,9 @@
 //   - Produto Vetorial (cross) -> construcao da base ortonormal (u, v, w) e normais
 //   - Comprimento (length) e Normalizacao (unit_vector / normalize)
 //
-//   Nota de compatibilidade com a Equipe (Pessoa 2 e Pessoa 3):
-//   Armazena internamente 4 componentes (x, y, z, w) para facilitar a futura
-//   multiplicacao por matrizes homogeneas 4x4 da Pessoa 2, mantendo todas as
+//   Nota de arquitetura:
+//   Armazena internamente 4 componentes (x, y, z, w) para facilitar a
+//   multiplicacao por matrizes homogeneas 4x4, mantendo todas as
 //   operacoes geometricas 3D (dot, cross, length) estritamente sobre (x, y, z).
 // ============================================================================
 
@@ -93,7 +93,7 @@ public:
     }
 };
 
-// Aliases semanticos (facilitam leitura e integracao com Pessoa 2 e Pessoa 3)
+// Aliases semanticos para clareza geometrica e de cores
 using Point3 = Vec3;   // Ponto 3D no espaco (ex: Eye, At, centro da esfera)
 using Color  = Vec3;   // Cor RGB no intervalo [0.0, 1.0]
 
@@ -172,7 +172,7 @@ inline Vec3 normalize(const Vec3& v) {
 }
 
 // Reflexao de um vetor incidente v em torno de uma normal unitaria n
-// Util para a Pessoa 3 no calculo da componente especular de Phong
+// Usado no calculo da componente especular de Phong
 inline Vec3 reflect(const Vec3& v, const Vec3& n) {
     return v - 2.0 * dot(v, n) * n;
 }

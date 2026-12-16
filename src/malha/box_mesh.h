@@ -4,7 +4,7 @@
 #include "mesh_object.h"
 
 // ============================================================================
-// Modulo: src/malha/box_mesh.h (Pessoa 2)
+// Modulo: src/malha/box_mesh.h
 // Caixa ortogonal construida como malha fechada de 12 triangulos + AABB.
 // ============================================================================
 class BoxMesh : public MeshObject {

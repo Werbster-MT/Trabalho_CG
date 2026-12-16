@@ -4,7 +4,7 @@
 #include "hittable.h"
 
 // ============================================================================
-// Modulo: src/objects/cilindro.h (Pessoa 2)
+// Modulo: src/objects/cilindro.h
 // Cilindro circular reto finito definido por:
 //   - base_center (B): centro da base inferior
 //   - axis        (a): eixo unitario da base ate o topo

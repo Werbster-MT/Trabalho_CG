@@ -6,12 +6,12 @@
 #include <string>
 
 // ============================================================================
-// Modulo: src/colors/luz_pontual.h (Pessoa 3 - Requisito Obrigatorio)
+// Modulo: src/colors/luz_pontual.h (Requisito Obrigatorio)
 // Descricao:
 //   Fonte de Luz Pontual (Omnidirecional) posicionada no espaco 3D
 //   estritamente dentro do Primeiro Octante (x > 0, y > 0, z > 0).
 //
-//   EXPLICACAO MATEMATICA PARA ARGUICAO:
+//   MODELO MATEMATICO:
 //   - Emite luz igualmente em todas as direcoes a partir da posicao P_luz.
 //   - Para um ponto de impacto P na superficie:
 //       Vetor direcao da luz : L = normalize(P_luz - P)

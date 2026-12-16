@@ -5,7 +5,7 @@
 #include <string>
 
 // ============================================================================
-// Modulo: src/colors/light.h (Pessoa 3)
+// Modulo: src/colors/light.h
 // Descricao:
 //   Estruturas base para amostragem de fontes luminosas no Modelo de Phong e
 //   definicao da Luz Ambiente global.

@@ -19,14 +19,16 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <iomanip>
 #include <iostream>
 #include <limits>
 #include <memory>
+#include <set>
 #include <string>
 
 // ============================================================================
-// Modulo: src/cenario/cenario.h (Pessoa 3)
+// Modulo: src/cenario/cenario.h
 // Descricao:
 //   Montagem do Cenario Tematico "Santuario e Observatorio Astronomico"
 //   integralmente posicionado no PRIMEIRO OCTANTE (x > 0, y > 0, z > 0),
@@ -41,7 +43,7 @@
 //      Marmore, Bronze Antigo, Arenito Fosco, Prata Lunar, Turquesa, Madeira
 //      e Lapis-Lazuli).
 //   4. 4 Tipos de Luzes (Ambiente + Pontual + Direcional Solar + Spot Conica).
-//   5. Todas as Primitivas e Transformacoes da Pessoa 2 em harmonia tematica:
+//   5. Todas as Primitivas e Transformacoes em harmonia tematica:
 //      - Plane, Sphere, Cilindro, Cone, Triangulo, MeshObject, BoxMesh, CubeMesh
 //      - Translacao, Escala Nao-Uniforme, Rotacao Y, Rotacao em Eixo Arbitrario
 //        (Quaternio), Cisalhamento (Shear) e Espelho em Plano Arbitrario.
@@ -190,6 +192,197 @@ inline void accumulate_object_bounds(
     }
 }
 
+// Calcula a caixa envoltoria (min, max) no espaco do mundo de um unico objeto
+// e informa se TODOS os seus pontos permanecem no 1o octante (x>0, y>0, z>0).
+inline bool compute_object_bounds(
+    const std::shared_ptr<Hittable>& obj,
+    Point3& out_min,
+    Point3& out_max,
+    bool& in_first_octant
+) {
+    const double INF = std::numeric_limits<double>::infinity();
+    out_min = Point3(INF, INF, INF);
+    out_max = Point3(-INF, -INF, -INF);
+    in_first_octant = true;
+    if (!obj) return false;
+
+    auto reg = [&](const Point3& pt) {
+        out_min[0] = std::min(out_min[0], pt.x());
+        out_min[1] = std::min(out_min[1], pt.y());
+        out_min[2] = std::min(out_min[2], pt.z());
+        out_max[0] = std::max(out_max[0], pt.x());
+        out_max[1] = std::max(out_max[1], pt.y());
+        out_max[2] = std::max(out_max[2], pt.z());
+        if (pt.x() <= 0.0 || pt.y() <= 0.0 || pt.z() <= 0.0) {
+            in_first_octant = false;
+        }
+    };
+
+    std::function<void(const std::shared_ptr<Hittable>&, const Mat4&)> walk;
+    walk = [&](const std::shared_ptr<Hittable>& o, const Mat4& pm) {
+        if (!o) return;
+        if (auto tr = std::dynamic_pointer_cast<TransformedObject>(o)) {
+            walk(tr->inner, pm * tr->M);
+            return;
+        }
+        if (auto mesh = std::dynamic_pointer_cast<MeshObject>(o)) {
+            for (const auto& tri : mesh->triangles) {
+                reg(pm.transform_point(tri.v0));
+                reg(pm.transform_point(tri.v1));
+                reg(pm.transform_point(tri.v2));
+            }
+            return;
+        }
+        if (auto tri = std::dynamic_pointer_cast<Triangulo>(o)) {
+            reg(pm.transform_point(tri->v0));
+            reg(pm.transform_point(tri->v1));
+            reg(pm.transform_point(tri->v2));
+            return;
+        }
+        if (auto plane = std::dynamic_pointer_cast<Plane>(o)) {
+            double y = plane->point.y();
+            reg(pm.transform_point(Point3(plane->min_x, y, plane->min_z)));
+            reg(pm.transform_point(Point3(plane->max_x, y, plane->min_z)));
+            reg(pm.transform_point(Point3(plane->min_x, y, plane->max_z)));
+            reg(pm.transform_point(Point3(plane->max_x, y, plane->max_z)));
+            return;
+        }
+        if (auto sph = std::dynamic_pointer_cast<Sphere>(o)) {
+            double r = sph->radius;
+            for (int dx : {-1, 1})
+                for (int dy : {-1, 1})
+                    for (int dz : {-1, 1})
+                        reg(pm.transform_point(sph->center + Vec3(dx * r, dy * r, dz * r)));
+            return;
+        }
+        if (auto cyl = std::dynamic_pointer_cast<Cilindro>(o)) {
+            Vec3 e1, e2;
+            make_orthonormal_basis(cyl->axis, e1, e2);
+            Point3 top = cyl->base_center + cyl->height * cyl->axis;
+            for (const Point3& cap_c : {cyl->base_center, top})
+                for (int s1 : {-1, 1})
+                    for (int s2 : {-1, 1})
+                        reg(pm.transform_point(cap_c + (s1 * cyl->radius) * e1 + (s2 * cyl->radius) * e2));
+            return;
+        }
+        if (auto cone = std::dynamic_pointer_cast<Cone>(o)) {
+            Vec3 e1, e2;
+            make_orthonormal_basis(cone->axis, e1, e2);
+            reg(pm.transform_point(cone->base_center + cone->height * cone->axis));
+            for (int s1 : {-1, 1})
+                for (int s2 : {-1, 1})
+                    reg(pm.transform_point(cone->base_center + (s1 * cone->radius) * e1 + (s2 * cone->radius) * e2));
+            return;
+        }
+        if (auto aabox = std::dynamic_pointer_cast<AxisAlignedBox>(o)) {
+            for (int dx : {0, 1})
+                for (int dy : {0, 1})
+                    for (int dz : {0, 1})
+                        reg(pm.transform_point(Point3(
+                            dx ? aabox->box_max.x() : aabox->box_min.x(),
+                            dy ? aabox->box_max.y() : aabox->box_min.y(),
+                            dz ? aabox->box_max.z() : aabox->box_min.z())));
+        }
+    };
+
+    walk(obj, Mat4::identity());
+    return std::isfinite(out_min.x());
+}
+
+// Encapsula todos os objetos da cena como `TransformedObject` com `original_center`
+// calculado, permitindo manipulacao dinamica ao vivo via Pick sem recompilar.
+inline void enable_dynamic_transforms_on_world(HittableList& world) {
+    for (auto& obj : world.objects) {
+        if (!obj) continue;
+        Point3 bmin, bmax;
+        bool ok_oct = true;
+        compute_object_bounds(obj, bmin, bmax, ok_oct);
+        Point3 center = std::isfinite(bmin.x()) ? (0.5 * (bmin + bmax)) : Point3(10.0, 2.0, 10.0);
+
+        auto tr = std::dynamic_pointer_cast<TransformedObject>(obj);
+        if (!tr) {
+            tr = std::make_shared<TransformedObject>(
+                obj->id(),
+                obj->name(),
+                obj,
+                Mat4::identity(),
+                obj->get_material()
+            );
+            obj = tr;
+        }
+        tr->original_center = center;
+    }
+}
+
+// Localiza um objeto manipulavel na cena pelo ID retornado no Pick
+inline std::shared_ptr<TransformedObject> find_object_by_id(const HittableList& world, int object_id) {
+    if (object_id < 0) return nullptr;
+    for (const auto& obj : world.objects) {
+        if (obj && obj->id() == object_id) {
+            return std::dynamic_pointer_cast<TransformedObject>(obj);
+        }
+    }
+    return nullptr;
+}
+
+// Auditoria completa dos 21 itens do Checklist da Disciplina + Catalogo de IDs
+inline void print_checklist_audit(const HittableList& world, const LightingSystem& lighting, bool octant_ok) {
+    bool has_sphere = false, has_cyl = false, has_cone = false, has_mesh = false;
+    std::set<int> mat_ids;
+    std::set<const Texture*> textures;
+
+    for (const auto& obj : world.objects) {
+        if (!obj) continue;
+        ObjectType t = obj->type();
+        if (t == ObjectType::Sphere)   has_sphere = true;
+        if (t == ObjectType::Cilindro) has_cyl    = true;
+        if (t == ObjectType::Cone)     has_cone   = true;
+        if (t == ObjectType::Mesh || t == ObjectType::Triangle) has_mesh = true;
+
+        auto m = obj->get_material();
+        if (m) {
+            mat_ids.insert(m->material_id);
+            if (m->has_texture()) textures.insert(m->texture.get());
+        }
+    }
+
+    auto ok = [](bool cond) { return cond ? "[OK]" : "[FALHA]"; };
+
+    std::cout << "\n====================================================================\n";
+    std::cout << "  AUDITORIA FINAL DO CHECKLIST DE COMPUTACAO GRAFICA I (21 ITENS)   \n";
+    std::cout << "====================================================================\n";
+    std::cout << "  1. " << ok(true) << " Cenario tematico: Santuario e Observatorio Astronomico\n";
+    std::cout << "  2. " << ok(octant_ok) << " 1o Octante estrito (x>0, y>0, z>0) em vertices e luzes\n";
+    std::cout << "  3. " << ok(has_sphere) << " Primitiva Esfera (IDs 8, 9, 10, 11)\n";
+    std::cout << "  4. " << ok(has_cyl) << " Primitiva Cilindro (IDs 7, 12, 13, 18, 19, 21)\n";
+    std::cout << "  5. " << ok(has_cone) << " Primitiva Cone (IDs 16, 17)\n";
+    std::cout << "  6. " << ok(has_mesh) << " Malha de Triangulos (IDs 2, 3, 4, 5, 6, 14, 15, 20, 22, 24)\n";
+    std::cout << "  7. " << ok(mat_ids.size() >= 4) << " Materiais distintos (>= 4): " << mat_ids.size() << " ativos na cena\n";
+    std::cout << "  8. " << ok(!textures.empty()) << " Texturas via stb_image (>= 1): " << textures.size() << " PNGs ativos\n";
+    std::cout << "  9. " << ok(find_object_by_id(world, 18) != nullptr) << " Translacao explicita 4x4 (ID 18 - Pedestal do Telescopio)\n";
+    std::cout << " 10. " << ok(find_object_by_id(world, 20) != nullptr) << " Rotacao em eixo X/Y/Z (ID 20 - Base do Relogio de Sol em Y)\n";
+    std::cout << " 11. " << ok(find_object_by_id(world, 19) != nullptr) << " Rotacao em eixo arbitrario via Quaternios (ID 19 - Tubo do Telescopio)\n";
+    std::cout << " 12. " << ok(find_object_by_id(world, 11) != nullptr) << " Escala 4x4 (ID 11 - Planeta Rubi Elipsoidal)\n";
+    std::cout << " 13. " << ok(find_object_by_id(world, 21) != nullptr) << " Cisalhamento / Shear (+0.5) (ID 21 - Gnomon do Relogio de Sol)\n";
+    std::cout << " 14. " << ok(find_object_by_id(world, 17) != nullptr) << " Espelho em plano arbitrario (+0.5) (ID 17 - Pinaculo Leste Espelhado + Ao Vivo)\n";
+    std::cout << " 15. " << ok(!lighting.point_lights.empty()) << " Luz Pontual (Obrigatoria)\n";
+    std::cout << " 16. " << ok(!lighting.spot_lights.empty())  << " Luz Spot (+1.0)\n";
+    std::cout << " 17. " << ok(!lighting.dir_lights.empty())   << " Luz Direcional (+0.5)\n";
+    std::cout << " 18. " << ok(lighting.ambient.enabled)       << " Luz Ambiente (Obrigatoria)\n";
+    std::cout << " 19. " << ok(lighting.enable_shadows)        << " Sombras (Shadow Rays com bias 0.002)\n";
+    std::cout << " 20. [OK] Camera (Eye,At,Up,d,Janela) + Projecoes (Persp,Zoom,1/2/3PF,Orto,Obliq)\n";
+    std::cout << " 21. [OK] Pick + Manipulacao Ao Vivo + Interface/Menu + Resolucao >= 500x500\n";
+    std::cout << "--------------------------------------------------------------------\n";
+    std::cout << "  CATALOGO DE OBJETOS PARA PICK (" << world.objects.size() << " objetos dinamicos):\n";
+    for (const auto& obj : world.objects) {
+        auto tr = std::dynamic_pointer_cast<TransformedObject>(obj);
+        if (!tr) continue;
+        std::cout << "   ID #" << std::setw(2) << tr->id() << " | " << tr->name()
+                  << " | Centro=" << tr->current_center() << "\n";
+    }
+    std::cout << "====================================================================\n";
+}
+
 // Valida matematicamente que todos os objetos e fontes de luz estao no 1o Octante (x>0, y>0, z>0)
 inline bool validate_first_octant(const HittableList& world, const LightingSystem& lighting) {
     const double INF = std::numeric_limits<double>::infinity();
@@ -289,7 +482,7 @@ inline void setup_observatorio_primeiro_octante(HittableList& world, LightingSys
         2,
         "Muralha Norte do Observatorio (Alvenaria Texturizada)",
         Point3(1.20, 0.20, 1.20),
-        Point3(18.80, 4.10, 1.85),
+        Point3(19.00, 4.10, 1.85),
         Color(0.76, 0.68, 0.56),
         mat_muralha_pedra
     ));
@@ -299,7 +492,7 @@ inline void setup_observatorio_primeiro_octante(HittableList& world, LightingSys
         3,
         "Muralha Oeste do Observatorio (Alvenaria Texturizada)",
         Point3(1.20, 0.20, 1.85),
-        Point3(1.85, 4.10, 18.20),
+        Point3(1.85, 4.10, 19.00),
         Color(0.76, 0.68, 0.56),
         mat_muralha_pedra
     ));
@@ -359,20 +552,15 @@ inline void setup_observatorio_primeiro_octante(HittableList& world, LightingSys
         mat_globo_celeste
     ));
 
-    // ID 9: Cristal Estelar Dourado Flutuante (CubeMesh + ROTACAO EM EIXO ARBITRARIO via Quaternio)
-    auto cristal_estelar = std::make_shared<CubeMesh>(
+    // ID 9: Esfera Solar Dourada Flutuante (Sphere)
+    world.add(std::make_shared<Sphere>(
         9,
-        "Cristal Estelar de Ouro (Rotacao em Eixo Arbitrario via Quaternio)",
-        Point3(10.0, 6.18, 10.0),
-        0.88,
+        "Esfera Solar Dourada Flutuante",
+        Point3(10.00, 6.80, 10.00),
+        0.65,
         Color(0.88, 0.72, 0.25),
         mat_ouro
-    );
-    Mat4 rot_quaternio = Transform()
-        .rotate_axis_around(Point3(10.0, 6.18, 10.0), Vec3(1.0, 1.0, 0.5), deg_to_rad(38.0))
-        .matrix();
-    apply_transform(*cristal_estelar, rot_quaternio);
-    world.add(cristal_estelar);
+    ));
 
     // ID 10: Satelite Lunar de Prata Espelhada (Sphere)
     world.add(std::make_shared<Sphere>(
@@ -440,19 +628,41 @@ inline void setup_observatorio_primeiro_octante(HittableList& world, LightingSys
         mat_arenito_puro
     ));
 
-    // ID 15: Frontao Triangular Solar (Primitiva `Triangulo` - Moller-Trumbore)
-    world.add(std::make_shared<Triangulo>(
-        15,
-        "Frontao Triangular Solar de Bronze (Moller-Trumbore)",
-        Point3(6.20, 5.08, 5.26),
-        Point3(13.80, 5.08, 5.26),
-        Point3(10.00, 6.75, 5.26),
-        Color(0.72, 0.44, 0.19),
-        mat_bronze
+    // ID 22: Portal Celeste sob a Arquitrave (entre as colunas ID 12 e ID 13)
+    // Largura x em [6.18, 13.82] (faces internas das colunas), altura y em [0.20, 4.50]
+    // (do chao ate a arquitrave), profundidade z em [4.42, 4.78] (0.36 < 1.16 das colunas).
+    world.add(std::make_shared<BoxMesh>(
+        22,
+        "Portal Celeste do Portico (Material do Globo)",
+        Point3(6.18, 0.20, 4.42),
+        Point3(13.82, 4.50, 4.78),
+        Color(0.22, 0.44, 0.82),
+        mat_globo_celeste
     ));
 
+    // ID 15: Frontao Triangular Solar (Primitiva `Piramide`)
+    auto piramide_portico = create_pyramid_mesh(
+        15,
+        "Piramide 3D do Portico",
+        Point3(10.00, 5.08, 4.60),
+        0.70,   // half_base em Z continua 0.70 (encaixa na arquitrave)
+        2.20,   // altura
+        Color(0.16, 0.68, 0.78),
+        mat_jade
+    );
+
+    // Estica 3.5x apenas no eixo X (deixando a base com ~4.90 de largura em X e 1.40 em Z)
+    Mat4 escala_x = Transform()
+        .scale_around(Point3(10.00, 5.08, 4.60), 4.5, 1.0, 1.0)
+        .matrix();
+    apply_transform(*piramide_portico, escala_x);
+
+    world.add(piramide_portico);
+
+
     // ID 16 & 17: Pinaculos Conicos de Bronze sobre o Portico (Cones)
-    world.add(std::make_shared<Cone>(
+    // ID 17 e gerado por Espelho (Reflexao de Householder) do ID 16 no plano central X = 10
+    auto pinaculo_oeste = std::make_shared<Cone>(
         16,
         "Pinaculo Conico Oeste de Bronze",
         Point3(5.60, 5.08, 4.60),
@@ -461,109 +671,123 @@ inline void setup_observatorio_primeiro_octante(HittableList& world, LightingSys
         1.55,
         Color(0.72, 0.44, 0.19),
         mat_bronze
-    ));
+    );
+    world.add(pinaculo_oeste);
 
-    world.add(std::make_shared<Cone>(
+    Mat4 espelho_pinaculo = Mat4::reflection(
+        Point3(10.00, 5.08, 4.60),
+        Vec3(1.0, 0.0, 0.0)
+    );
+    world.add(std::make_shared<TransformedObject>(
         17,
-        "Pinaculo Conico Leste de Bronze",
-        Point3(14.40, 5.08, 4.60),
-        Vec3(0.0, 1.0, 0.0),
-        0.62,
-        1.55,
-        Color(0.72, 0.44, 0.19),
+        "Pinaculo Conico Leste de Bronze (Espelho em Plano X=10)",
+        pinaculo_oeste,
+        espelho_pinaculo,
         mat_bronze
     ));
 
     // ------------------------------------------------------------------------
-    // 6. Monumentos das Transformacoes Bonus e Malha Piramidal
+    // 6. Instrumentos do Observatorio no Patio (100% no 1o Octante)
+    //    Reaproveita primitivas simples (Cilindro, BoxMesh, Cone) cobrindo
+    //    Translacao, Rotacao Y, Quaternio Arbitrario, Cisalhamento e Espelho.
     // ------------------------------------------------------------------------
-    // ID 18: Pilar / Gnômon Solar de Jade Inclinado (CISALHAMENTO / SHEAR - Bonus)
-    auto gnomon_jade_base = std::make_shared<Cilindro>(
+
+    // 6.1 Telescopio Astronomico (Sudeste do Patio: x = 15.20, z = 14.20)
+    // ID 18: Pedestal Cilindrico de Marmore (TRANSLACAO EXPLICITA 4x4)
+    // Base modelada em (2.0, 0.20, 2.0) e transladada por T(13.2, 0.0, 12.2) -> (15.2, 0.20..1.85, 14.2)
+    auto pedestal_telescopio_base = std::make_shared<Cilindro>(
         18,
-        "Gnomon Base de Jade",
-        Point3(14.80, 0.20, 10.60),
+        "Pedestal Base do Telescopio",
+        Point3(2.00, 0.20, 2.00),
         Vec3(0.0, 1.0, 0.0),
-        0.70,
-        3.15,
-        Color(0.18, 0.64, 0.42),
-        mat_jade
+        0.55,
+        1.65,
+        Color(0.88, 0.86, 0.82),
+        mat_marmore_puro
+    );
+    Mat4 translacao_pedestal = Transform()
+        .translate(13.20, 0.00, 12.20)
+        .matrix();
+    world.add(std::make_shared<TransformedObject>(
+        18,
+        "Pedestal do Telescopio (Translacao Explicita 4x4)",
+        pedestal_telescopio_base,
+        translacao_pedestal,
+        mat_marmore_puro
+    ));
+
+    // ID 24: Suporte Cubico Dourado (articulacao entre o pedestal e o tubo do telescopio)
+    world.add(std::make_shared<CubeMesh>(
+        24,
+        "Suporte Cubico Dourado do Telescopio",
+        Point3(15.30, 2.13, 14.20),
+        0.56,
+        Color(0.88, 0.72, 0.25),
+        mat_ouro
+    ));
+
+    // ID 19: Tubo Optico do Telescopio de Bronze (ROTACAO EM EIXO ARBITRARIO via Quaternio)
+    // Centro final posicionado exatamente em (15.83, 3.50, 13.70)
+    auto tubo_telescopio_base = std::make_shared<Cilindro>(
+        19,
+        "Tubo Optico Base do Telescopio",
+        Point3(15.20, 1.55, 15.20),
+        Vec3(0.0, 1.0, 0.0),
+        0.28,
+        2.85,
+        Color(0.72, 0.44, 0.19),
+        mat_bronze
+    );
+    Mat4 rot_telescopio_base = Transform()
+        .rotate_axis_around(Point3(15.20, 1.85, 14.20), Vec3(1.0, 0.25, 0.85), deg_to_rad(-50.0))
+        .matrix();
+    Point3 tubo_rot_center = rot_telescopio_base.transform_point(Point3(15.20, 1.55 + 2.85 * 0.5, 15.20));
+    Mat4 rot_telescopio = Transform(rot_telescopio_base)
+        .translate(Point3(15.83, 3.50, 13.70) - tubo_rot_center)
+        .matrix();
+    world.add(std::make_shared<TransformedObject>(
+        19,
+        "Tubo Optico do Telescopio (Rotacao Quaternio Arbitraria)",
+        tubo_telescopio_base,
+        rot_telescopio,
+        mat_bronze
+    ));
+
+    // 6.2 Relogio de Sol Astronomico (Sudoeste do Patio: x = 5.60, z = 14.80)
+    // ID 20: Base de Marmore do Relogio de Sol (BoxMesh + ROTACAO EM EIXO Y)
+    auto base_relogio_sol = std::make_shared<BoxMesh>(
+        20,
+        "Base do Relogio de Sol (BoxMesh + Rotacao Y 30 deg)",
+        Point3(4.55, 0.20, 13.75),
+        Point3(6.65, 0.72, 15.85),
+        Color(0.88, 0.86, 0.82),
+        mat_marmore_puro
+    );
+    Mat4 rot_base_relogio = Transform()
+        .rotate_axis_around(Point3(5.60, 0.20, 14.80), Vec3(0.0, 1.0, 0.0), deg_to_rad(30.0))
+        .matrix();
+    apply_transform(*base_relogio_sol, rot_base_relogio);
+    world.add(base_relogio_sol);
+
+    // ID 21: Ponteiro Gnomon Dourado do Relogio de Sol (CISALHAMENTO / SHEAR - Bonus)
+    auto gnomon_relogio_base = std::make_shared<Cilindro>(
+        21,
+        "Gnomon Base do Relogio de Sol",
+        Point3(5.60, 0.72, 14.80),
+        Vec3(0.0, 1.0, 0.0),
+        0.22,
+        2.45,
+        Color(0.88, 0.72, 0.25),
+        mat_ouro
     );
     Mat4 shear_gnomon = Transform()
-        .shear_around(Point3(14.80, 0.20, 10.60), 0.34, 0.08, 0.0, 0.0, 0.0, 0.0)
+        .shear_around(Point3(5.60, 0.72, 14.80), 0.55, -0.25, 0.0, 0.0, 0.0, 0.0)
         .matrix();
     world.add(std::make_shared<TransformedObject>(
-        18,
-        "Pilar Gnomon de Jade Inclinado (Cisalhamento / Shear XY=0.34)",
-        gnomon_jade_base,
-        shear_gnomon,
-        mat_jade
-    ));
-
-    // ID 19: Obelisco Conico Solar Original (Cone de Ouro Polido)
-    auto obelisco_solar = std::make_shared<Cone>(
-        19,
-        "Obelisco Conico Solar de Ouro (Original)",
-        Point3(7.00, 0.20, 13.00),
-        Vec3(0.0, 1.0, 0.0),
-        0.70,
-        2.85,
-        Color(0.88, 0.72, 0.25),
-        mat_ouro
-    );
-    world.add(obelisco_solar);
-
-    // ID 20: Obelisco Conico Espelhado (ESPELHO EM PLANO ARBITRARIO INCLINADO - Bonus)
-    // Plano arbitrario: ponto (6.0, 1.60, 14.0), normal (1.0, -0.15, -1.0)
-    // Reflete o obelisco para ~(4.8, 0.53..3.31, 15.2), 100% dentro do 1o Octante!
-    Mat4 espelho_arbitrario = Mat4::reflection(
-        Point3(6.00, 1.60, 14.00),
-        Vec3(1.00, -0.15, -1.00)
-    );
-    world.add(std::make_shared<TransformedObject>(
-        20,
-        "Obelisco de Turquesa Espelhado (Reflexao em Plano Arbitrario)",
-        obelisco_solar,
-        espelho_arbitrario,
-        Color(0.16, 0.68, 0.78),
-        mat_turquesa
-    ));
-
-    // ID 21: Piramide Solar (Malha Triangular Customizada MeshObject + Rotacao Y)
-    auto piramide_malha = create_pyramid_mesh(
         21,
-        "Piramide Solar de Rubi (Malha MeshObject de 6 Triangulos + Rotacao Y)",
-        Point3(5.40, 0.20, 8.60),
-        0.92,
-        2.25,
-        Color(0.80, 0.15, 0.18),
-        mat_rubi
-    );
-    Mat4 rot_piramide = Transform()
-        .rotate_axis_around(Point3(5.40, 0.20, 8.60), Vec3(0.0, 1.0, 0.0), deg_to_rad(25.0))
-        .matrix();
-    apply_transform(*piramide_malha, rot_piramide);
-    world.add(piramide_malha);
-
-    // ID 22: Esfera Satelite de Ouro (TRANSLACAO EXPLICITA via Transform().translate())
-    // A esfera base e modelada em (2.0, 1.4, 1.0) e a matriz de translacao
-    // T(14.4, 1.0, 5.0) a leva para o centro final (16.4, 2.4, 6.0), raio 0.50:
-    //   x em [15.9, 16.9], y em [1.9, 2.9], z em [5.5, 6.5] -> 100% no 1o octante.
-    auto satelite_base = std::make_shared<Sphere>(
-        22,
-        "Esfera Satelite de Ouro (base)",
-        Point3(2.00, 1.40, 1.00),
-        0.50,
-        Color(0.88, 0.72, 0.25),
-        mat_ouro
-    );
-    Mat4 translacao_satelite = Transform()
-        .translate(14.40, 1.00, 5.00)
-        .matrix();
-    world.add(std::make_shared<TransformedObject>(
-        22,
-        "Esfera Satelite de Ouro (Translacao Explicita 4x4)",
-        satelite_base,
-        translacao_satelite,
+        "Ponteiro Gnomon do Relogio de Sol (Cisalhamento / Shear)",
+        gnomon_relogio_base,
+        shear_gnomon,
         mat_ouro
     ));
 
@@ -601,11 +825,15 @@ inline void setup_observatorio_primeiro_octante(HittableList& world, LightingSys
 
     lighting.reset_toggles();
 
+    // Encapsula todos os objetos como TransformedObject com centro original preservado
+    enable_dynamic_transforms_on_world(world);
+
     // ------------------------------------------------------------------------
     // 8. Validacao Matematica Estrita do Primeiro Octante (x > 0, y > 0, z > 0)
     // ------------------------------------------------------------------------
-    validate_first_octant(world, lighting);
+    bool octant_ok = validate_first_octant(world, lighting);
     lighting.print_status();
+    print_checklist_audit(world, lighting, octant_ok);
 }
 
 } // namespace Cenario

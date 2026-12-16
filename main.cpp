@@ -13,7 +13,7 @@
 #include "src/app/glut.h"
 
 // ============================================================================
-// main.cpp - Ponto de Entrada do Motor de Ray Casting (Integracao Equipe 1-2-3)
+// main.cpp - Ponto de Entrada do Motor de Ray Casting
 //
 // Responsabilidades integradas:
 // 1. Resolucao inicial 600x600 pixels (superior ao minimo obrigatorio 500x500).
@@ -28,6 +28,8 @@
 // Definicao das variaveis globais do motor declaradas em src/app/glut.h
 int            g_nCol              = 600;
 int            g_nLin              = 600;
+int            g_win_w             = 600 + SIDEBAR_WIDTH;
+int            g_win_h             = 600;
 GLubyte*       g_pixel_buffer      = nullptr;
 Camera         g_camera;
 HittableList   g_world;
@@ -48,13 +50,15 @@ int main(int argc, char** argv) {
     std::cout << "\n[Inicializacao Concluida] Cenario Tematico pronto no 1o Octante (x > 0, y > 0, z > 0).\n";
     g_camera.print_status();
 
-    // 2. Inicializa o FreeGLUT e configura a janela (resolucao minima 500x500)
-    g_nCol = std::max(MIN_WINDOW_WIDTH, g_nCol);
-    g_nLin = std::max(MIN_WINDOW_HEIGHT, g_nLin);
+    // 2. Inicializa o FreeGLUT (Cena >= 500x500 a esquerda + Painel Lateral a direita)
+    g_nCol  = std::max(MIN_WINDOW_WIDTH, g_nCol);
+    g_nLin  = std::max(MIN_WINDOW_HEIGHT, g_nLin);
+    g_win_w = g_nCol + (g_panel_visible ? SIDEBAR_WIDTH : 0);
+    g_win_h = g_nLin;
     glutInit(&argc, argv);
     glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGB);
-    glutInitWindowSize(g_nCol, g_nLin);
-    glutInitWindowPosition(100, 80);
+    glutInitWindowSize(g_win_w, g_win_h);
+    glutInitWindowPosition(80, 60);
     glutCreateWindow("Trabalho Final CG I - Ray Casting C++ (Observatorio Astronomico no 1o Octante)");
 
     // 3. Registra callbacks de renderizacao, teclado, mouse (Pick) e menus
@@ -63,6 +67,7 @@ int main(int argc, char** argv) {
     glutKeyboardFunc(keyboard_callback);
     glutSpecialFunc(special_keys_callback);
     glutMouseFunc(mouse_click_callback);
+    glutMotionFunc(mouse_motion_callback);
 
     create_glut_menus();
     std::atexit(cleanup_resources);

@@ -12,11 +12,11 @@
 #endif
 
 // ============================================================================
-// Modulo: src/colors/luz_spot.h (Pessoa 3 - Bonus Estrategico +1.0)
+// Modulo: src/colors/luz_spot.h (Bonus Estrategico +1.0)
 // Descricao:
 //   Fonte de Luz Spot (Holofote Conico Direcionado) posicionada no 1o Octante.
 //
-//   EXPLICACAO MATEMATICA PARA ARGUICAO:
+//   MODELO MATEMATICO:
 //   - Possui uma posicao `P_luz` (no 1o octante), um eixo central unitario
 //     `axis_dir = normalize(target - P_luz)` e angulos de abertura:
 //       * `inner_cutoff` (theta_in) : nucleo de iluminacao maxima do cone

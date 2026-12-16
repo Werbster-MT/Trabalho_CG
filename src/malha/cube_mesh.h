@@ -4,7 +4,7 @@
 #include "box_mesh.h"
 
 // ============================================================================
-// Modulo: src/malha/cube_mesh.h (Pessoa 2)
+// Modulo: src/malha/cube_mesh.h
 // Cubo em malha de 12 triangulos centrado em `center` com aresta `side_length`.
 // ============================================================================
 class CubeMesh : public BoxMesh {

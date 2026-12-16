@@ -10,13 +10,13 @@
 
 // ============================================================================
 // Modulo: src/objects/hittable.h
-// Interface Base para Intersecao Raio-Objeto e Identificacao no Pick (Pessoa 1)
-// + Base compartilhada para Primitivas (Pessoa 2) e Materiais/UV (Pessoa 3)
+// Interface Base para Intersecao Raio-Objeto e Identificacao no Pick
+// + Base compartilhada para Primitivas, Malhas e Materiais/UV
 //
 // Pontos de integracao:
-// - Pessoa 2: Herda de `Hittable` para implementar `Sphere`, `Plane`,
+// - Geometria: Herda de `Hittable` para implementar `Sphere`, `Plane`,
 //   `Cilindro`, `Cone`, `Triangulo`, `MeshObject`, `BoxMesh` e `CubeMesh`.
-// - Pessoa 3: Utiliza `HitRecord` (ponto, normal, u, v, material) para
+// - Iluminacao: Utiliza `HitRecord` (ponto, normal, u, v, material) para
 //   calcular o Modelo de Phong (Ambiente + Difusa + Especular) e Shadow Rays.
 // ============================================================================
 
@@ -52,7 +52,7 @@ inline std::string object_type_to_string(ObjectType type) {
     }
 }
 
-// Material completo definido em `src/material/material.h` (Pessoa 3)
+// Material completo definido em `src/material/material.h`
 
 // ============================================================================
 // Estrutura HitRecord: armazena todos os dados da intersecao mais proxima
@@ -62,17 +62,17 @@ public:
     Point3 p;                                      // Ponto 3D do impacto P(t) = O + t*d
     Vec3   normal;                                 // Normal unitaria na superficie
     double t            = 0.0;                     // Parametro de distancia t ao longo do raio
-    double u            = 0.0;                     // Coordenada de textura u (Pessoa 3)
-    double v            = 0.0;                     // Coordenada de textura v (Pessoa 3)
+    double u            = 0.0;                     // Coordenada de textura u
+    double v            = 0.0;                     // Coordenada de textura v
     bool   front_face   = true;                    // Indica se o raio atingiu a face externa
 
-    // Metadados para a Funcao de Pick (Pessoa 1)
+    // Metadados para a Funcao de Pick
     int               object_id   = -1;            // ID unico do objeto na cena
     std::string       object_name = "Desconhecido";// Nome do objeto para exibicao no Pick
     ObjectType        object_type = ObjectType::Unknown;
     Color             base_color  = Color(0.8, 0.8, 0.8);
-    std::shared_ptr<Material> mat = nullptr;       // Ponteiro para o material (Pessoa 3)
-    int               material_id = -1;            // ID do material associado (Pessoa 3)
+    std::shared_ptr<Material> mat = nullptr;       // Ponteiro para o material
+    int               material_id = -1;            // ID do material associado
     const Hittable*   obj         = nullptr;       // Ponteiro para o objeto atingido
 
     // Garante que a normal aponte sempre contra o raio incidente
@@ -108,7 +108,7 @@ protected:
 public:
     virtual ~Hittable() = default;
 
-    // Metodo puramente virtual que toda primitiva (Pessoa 2) deve implementar
+    // Metodo puramente virtual que toda primitiva deve implementar
     virtual bool hit(const Ray& r, double ray_tmin, double ray_tmax, HitRecord& rec) const = 0;
 
     virtual ObjectType type() const { return ObjectType::Unknown; }
@@ -156,7 +156,7 @@ public:
 using hittable_list = HittableList;
 
 // ============================================================================
-// Utilitarios geometricos compartilhados entre primitivas (Pessoa 2)
+// Utilitarios geometricos compartilhados entre primitivas
 // ============================================================================
 
 // Constroi base ortonormal (tangent, bitangent) perpendicular ao vetor unitario n
